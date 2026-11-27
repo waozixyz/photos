@@ -34,9 +34,10 @@ class VaultTest(unittest.TestCase):
         return self.request('vault_setup',value=self.password)['vault_token']
 
     def test_locked_reads_originals_edits_exports_and_hidden_trash_are_denied(self):
+        self.setup()
         result=self.request(view='hidden')
         self.assertEqual(result['count'],0)
-        self.assertFalse(result['vault_configured']);self.assertFalse(result['vault_unlocked'])
+        self.assertTrue(result['vault_configured']);self.assertFalse(result['vault_unlocked'])
         self.assertEqual(result['photos'],[])
         before=self.library.photo(self.hidden)
         for action in ['open','caption','hidden','export','image_preview','image_save']:
@@ -66,7 +67,9 @@ class VaultTest(unittest.TestCase):
         self.request('caption',id=self.hidden,value='An authenticated edit',view='hidden',vault_token=token)
         self.assertEqual(self.library.photo(self.hidden)['caption'],'An authenticated edit')
         other=Library(self.folder/'other')
-        try:self.assertFalse(vault.unlocked(other,token))
+        try:
+            vault.authenticate(other, self.password, setup=True)
+            self.assertFalse(vault.unlocked(other,token))
         finally:other.db.close()
         self.request('vault_lock',vault_token=token)
         self.assertFalse(vault.unlocked(self.library,token))
@@ -103,12 +106,14 @@ class VaultTest(unittest.TestCase):
             with self.assertRaises(LibraryError):self.request('vault_unlock',value=password)
 
     def test_hide_response_does_not_return_private_details_without_unlock(self):
+        self.setup()
         result=self.request('hidden',id=self.visible)
         self.assertNotIn('detail',result)
         self.assertNotIn(self.visible,[photo['id'] for photo in result['photos']])
         self.assertEqual(self.library.photo(self.visible)['hidden'],1)
 
     def test_concurrent_hide_between_authorization_and_mutation_rolls_back_selection(self):
+        self.setup()
         def raced(library, request):
             self.library.edit(self.visible, 'hidden_set', '1')
             return False
@@ -118,6 +123,7 @@ class VaultTest(unittest.TestCase):
         self.assertEqual(self.library.photo(self.visible)['favorite'], 0)
 
     def test_photo_hidden_between_native_paging_and_row_read_exposes_no_paths(self):
+        self.setup()
         from photos.query import page
         def raced(library, **request):
             result = page(library, **request)

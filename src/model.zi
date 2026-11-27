@@ -427,7 +427,7 @@ Tick :: (window_focused: bool) {
     if editor == "collage" && Collage.active && (now < 0 || now >= collage_valid_until) { RevokeCollage(); Set(message[:], "Collage access ended; select the photos again") }
     if playback_id[0] != 0 {
         valid := editor == "playback" && selected >= 0 && selected < count
-        if valid { valid = TextUntilNul(photos[selected].id[:]) == TextUntilNul(playback_id[:]) && !photos[selected].trashed && (!photos[selected].hidden || vault_unlocked) }
+        if valid { valid = TextUntilNul(photos[selected].id[:]) == TextUntilNul(playback_id[:]) && !photos[selected].trashed && (!photos[selected].hidden || !vault_configured || vault_unlocked) }
         if !valid { StopPlayback() }
         else if playback_started {
             state := Playback.State()
@@ -525,7 +525,7 @@ Tick :: (window_focused: bool) {
         }
         if Lookup(json, 0, "vault_configured") >= 0 { vault_configured = Number(json, 0, "vault_configured") > 0; vault_unlocked = Number(json, 0, "vault_unlocked") > 0 }
         if Lookup(json, 0, "vault_token") >= 0 { Decode(json, 0, "vault_token", vault_token[:]) }
-        if view == "hidden" && !vault_unlocked {
+        if view == "hidden" && vault_configured && !vault_unlocked {
             TextDetection.Clear()
             StopPlayback(); selected = -1; VecClear(photos); count = 0; ClearSelection(); appending = false; Wipe(edit_preview[:])
             if !Secret() && !RecoveryResetEditor() { CancelEditor() }

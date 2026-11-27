@@ -109,7 +109,8 @@ class PlacesTest(unittest.TestCase):
                 with self.assertRaises(LibraryError): self.found(value)
         for photo_id in self.ids[7:9]:
             with self.assertRaises(LibraryError): places.create(self.library, json.dumps(['Home', '0,0,1']), photo_id)
-        self.assertIn('error', self.create(photo_id=self.ids[7]))
+        with self.assertRaisesRegex(LibraryError, 'Choose a visible photo'):
+            self.create(photo_id=self.ids[7])
         self.assertEqual(len(self.library.album_list('all')), 1)
         for latitude, longitude in [('0', 0), (True, 0), (None, 0), (91, 0)]:
             self.library.db.execute('UPDATE photos SET metadata=? WHERE id=?',

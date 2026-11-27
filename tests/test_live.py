@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from photos import live
+from photos import live, vault
 from photos.export import Export
 from photos.library import Library, LibraryError, digest_file
 from photos.worker import process as request
@@ -58,6 +58,7 @@ class LiveTest(unittest.TestCase):
         self.assertTrue(all(p.read_bytes() == data for p, data in self.originals.items()))
 
     def test_pair_mutations_are_atomic_and_protect_both_components(self):
+        vault.authenticate(self.library, 'Synthetic Live Photo password', setup=True)
         for action, value, field, expected in [('favorite', None, 'favorite', 1),
                                               ('caption', 'Our moment', 'caption', 'Our moment'),
                                               ('tags', 'family', 'tags', 'family'),
@@ -114,6 +115,7 @@ class LiveTest(unittest.TestCase):
         self.assertTrue(all(p.read_bytes() == data for p, data in self.originals.items()))
 
     def test_partial_sync_or_child_privacy_change_exposes_no_gallery_or_playback_path(self):
+        vault.authenticate(self.library, 'Synthetic Live Photo password', setup=True)
         self.library.db.execute('UPDATE photos SET hidden=1 WHERE id=?', (self.motion_id,))
         self.library.db.commit()
         self.assertEqual(process({}, self.config)['photos'], [])

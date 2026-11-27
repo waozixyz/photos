@@ -25,7 +25,7 @@ FormatRaw :: (output: *u8, length: s32, format: *u8, number: float64) -> *u8 #fo
 
 // Preserve Python shown_album's public fields. Entity/record sync bookkeeping
 // stays in SQLite, untouched, rather than appearing in album detail.
-AlbumJSON :: "json_object('id',id,'name',name,'description',description,'cover',cover,'pinned',pinned,'archived',archived,'deleted',deleted,'created',created,'updated',updated,'dirty',dirty,'filter',filter,'auto_people',auto_people)";
+AlbumJSON :: "json_object('id',id,'name',name,'description',description,'cover',cover,'pinned',pinned,'archived',archived,'hidden',hidden,'deleted',deleted,'created',created,'updated',updated,'dirty',dirty,'filter',filter,'auto_people',auto_people)";
 
 Entry :: struct { node: s32; pinned: bool; created: float64; folded: string; id: string }
 GuardContext :: struct { lib: *Store.Library; token: string; registry: *Access.Registry; lease: Vault.Authorization }
@@ -141,9 +141,9 @@ Trim :: (value: string) -> string {
     return ifx start < 0 then "" else value[start:end]
 }
 
-Members :: (lib: *Store.Library, name: string, ids: *Vec(string)) -> bool {
+Members :: (lib: *Store.Library, name: string, ids: *Vec(string), include_hidden: bool = false) -> bool {
     statement: *void
-    sql := "SELECT p.id FROM photos p,json_each(p.albums) j WHERE j.value=? AND p.trashed=0 AND p.hidden=0 AND coalesce(json_extract(p.metadata,'$.photosLive.photo'),'')='' AND (json_extract(p.metadata,'$.photosLive.video') IS NULL OR EXISTS(SELECT 1 FROM photos m WHERE m.id=json_extract(p.metadata,'$.photosLive.video') AND m.kind='video' AND m.hidden=0 AND m.trashed=0 AND json_extract(m.metadata,'$.photosLive.photo')=p.id)) ORDER BY p.taken DESC,p.id"
+    sql := ifx include_hidden then "SELECT p.id FROM photos p,json_each(p.albums) j WHERE j.value=? AND p.trashed=0 AND coalesce(json_extract(p.metadata,'$.photosLive.photo'),'')='' ORDER BY p.taken DESC,p.id" else "SELECT p.id FROM photos p,json_each(p.albums) j WHERE j.value=? AND p.trashed=0 AND p.hidden=0 AND coalesce(json_extract(p.metadata,'$.photosLive.photo'),'')='' AND (json_extract(p.metadata,'$.photosLive.video') IS NULL OR EXISTS(SELECT 1 FROM photos m WHERE m.id=json_extract(p.metadata,'$.photosLive.video') AND m.kind='video' AND m.hidden=0 AND m.trashed=0 AND json_extract(m.metadata,'$.photosLive.photo')=p.id)) ORDER BY p.taken DESC,p.id"
     if SQL.SqlitePrepareText(lib.db, sql, -1, *statement, null) != SQL.SQLITE_OK { return false }
     defer { unused SQL.SqliteFinalize(statement) }
     if SQL.SqliteBindTextString(statement, 1, name, cast(s32)name.count) != SQL.SQLITE_OK { return false }
@@ -317,7 +317,7 @@ AlbumList :: (lib: *Store.Library, request: string) -> string {
     mode := TextView(VecSlice(modeBytes, 0, modeBytes.count))
     order := TextView(VecSlice(orderBytes, 0, orderBytes.count))
     search := TextView(VecSlice(searchBytes, 0, searchBytes.count))
-    if (mode != "active" && mode != "archived" && mode != "empty" && mode != "all" && mode != "places") ||
+    if (mode != "active" && mode != "archived" && mode != "empty" && mode != "all" && mode != "places" && mode != "hidden") ||
         (order != "name" && order != "newest" && order != "oldest") {
         return Fail(lib, "Choose a valid album filter and ordering")
     }
@@ -365,11 +365,14 @@ AlbumList :: (lib: *Store.Library, request: string) -> string {
         folded := Fold(name)
         if !Contains(folded, foldedSearch) { continue }
         archived := Number(*album, album.root, "archived") != 0
+        hidden := Number(*album, album.root, "hidden") != 0
+        if mode == "hidden" && !hidden { continue }
+        if mode != "hidden" && hidden { continue }
         if (mode == "active" && archived) || (mode == "archived" && !archived) { continue }
         ids: Vec(string)
         count: s64 = 0
         if filter == "" {
-            if !Members(lib, name, *ids) { return Fail(lib, "Could not read album members") }
+            if !Members(lib, name, *ids, mode == "hidden") { return Fail(lib, "Could not read album members") }
             count = ids.count
         } else {
             smart: Vec(u8)

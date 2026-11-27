@@ -31,6 +31,7 @@ with tempfile.TemporaryDirectory() as folder:
         call=dict(request);calls.append(call)
         result=original_process(request, config)
         call['_unlocked']=result.get('vault_unlocked')
+        call['_count']=result.get('count')
         return result
     service_module.process = record_request
     env = {**os.environ, 'KRYON_SERVICE_ROOT': str(folder)}
@@ -189,7 +190,9 @@ with tempfile.TemporaryDirectory() as folder:
             click(260,330)  # Open the memory
             click(877,748)  # Hide
             wait_for(lambda: library.photo(parent_id)['hidden'], 'Portable hide was not saved')
-            click(65,277);click(300,352)  # Hidden, Create password
+            click(65,277)  # Hidden
+            wait_for(lambda: any(r['action']=='query' and r.get('view')=='hidden' and r.get('_count')==1 and r.get('_unlocked')==1 for r in calls), 'Portable Hidden did not open without a password')
+            click(1095,853)  # Set password
             click(500,234);xdo('type','--delay',45,'--clearmodifiers','--','Synthetic portable password');time.sleep(.2);click(251,339)
             click(500,234);xdo('type','--delay',45,'--clearmodifiers','--','Synthetic portable password');time.sleep(.2);click(251,339)
             wait_for(lambda: (library.root/'private/hidden-password.json').is_file(), 'Portable Hidden password was not created')

@@ -75,7 +75,8 @@ def ui_query(library, request):
     if not result['vault_unlocked']:
         result['photos'] = [photo for photo in result['photos'] if not photo['hidden']]
         if request.get('view') == 'hidden':
-            result['count'] = 0
+            result.update(photos=[], count=0, albums=[])
+            result.pop('album_detail', None)
     # The gallery needs only these fields. Full metadata and encrypted sync
     # manifests stay in the store rather than being decoded on every UI poll.
     modern = request.get('gallery_format') == 2
@@ -91,7 +92,7 @@ def ui_query(library, request):
     if request.get('view') == 'large': fields += ('storage_size',)
     if request.get('view') == 'similar_groups': fields += ('group_size',)
     result['photos'] = [{key: photo[key] for key in fields} for photo in result['photos']]
-    fields = ('name', 'count', 'thumbnail', 'pinned', 'archived', 'smart', 'place', 'id', 'ignored')
+    fields = ('name', 'count', 'thumbnail', 'pinned', 'archived', 'hidden', 'smart', 'place', 'id', 'ignored')
     result['albums'] = [{key: album[key] for key in fields if key in album} for album in result['albums']]
     export = library.setting('export', {})
     result['export_status'] = export.get('status', 'Choose a separate destination for a folder backup')
@@ -448,6 +449,13 @@ def library_request(library, request, config, guest_bypass=False):
     elif action == 'album_rename':
         library.rename_album(request.get('album'), request.get('value'))
         request = {**request, 'album': request['value'].strip(), 'offset': 0}
+    elif action == 'album_hidden':
+        name = request.get('album', '')
+        hidden = bool(library.album_details(name)['hidden'])
+        if hidden and not vault.unlocked(library, request.get('vault_token', '')):
+            raise LibraryError('Unlock Hidden before unhiding an album')
+        library.edit_album(name, 'hidden')
+        request = {**request, 'album': '', 'view': 'hidden' if hidden else 'albums', 'offset': 0}
     elif action in {'album_create', 'album_smart_create', 'album_filter', 'album_description', 'album_cover', 'album_pinned', 'album_archived', 'album_delete_empty'}:
         name = library.edit_album(request.get('album', ''), action.removeprefix('album_'), request.get('value'), search=request.get('search', ''))
         if action == 'album_delete_empty':
@@ -476,7 +484,7 @@ def library_request(library, request, config, guest_bypass=False):
         result['place_open'] = 1
     if request.get('id') and action != 'export' and (not library.photo(request['id'])['hidden'] or vault.unlocked(library, request.get('vault_token', ''))):
         result['detail'] = library.details(request['id'])
-    if action in {'album_rename', 'album_create', 'album_smart_create', 'album_delete_empty', 'place_create', 'place_update'}:
+    if action in {'album_rename', 'album_create', 'album_smart_create', 'album_delete_empty', 'album_hidden', 'place_create', 'place_update'}:
         result['album'] = request['album']
         result['view'] = request.get('view', 'photos')
         if action in {'album_create', 'album_smart_create', 'place_create', 'place_update'}:

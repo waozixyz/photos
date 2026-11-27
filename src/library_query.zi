@@ -91,15 +91,22 @@ ReadPage :: (database: *void, json: string, path: string) -> string {
         if !Decode(json,"large_type",type[:]) { return Failure("Choose All files, Photos only or Videos only") }
         value := TextUntilNul(type[:])
         if value != "" && value != "all" && value != "photos" && value != "videos" { return Failure("Choose All files, Photos only or Videos only") }
-        Search.AddSQL(*query,"hidden=0 AND trashed=0 AND "); Search.AddSQL(*query,Storage.BackedSQL)
+        Search.AddSQL(*query,"hidden=0 AND trashed=0 AND NOT EXISTS(SELECT 1 FROM json_each(photos.albums) j JOIN albums a ON a.name=j.value WHERE a.hidden=1 AND a.deleted=0) AND "); Search.AddSQL(*query,Storage.BackedSQL)
         Search.AddSQL(*query," AND "); Search.AddSQL(*query,Storage.LargeBytesSQL); Search.AddSQL(*query," > 10485760 AND ")
         if value == "photos" || value == "videos" { Search.AddSQL(*query,"kind=? AND "); Search.Bind(*query,ifx value == "photos" then "photo" else "video") }
         if jump[0] != 0 { return Failure("Large files are ordered by size; open the timeline to jump to a date") }
     }
-    if name == "trash" { Search.AddSQL(*query, "trashed>0"); if !hidden { Search.AddSQL(*query, " AND hidden=0") } }
-    else if name == "hidden" { Search.AddSQL(*query, ifx hidden then "trashed=0 AND hidden=1" else "0") }
+    if name == "trash" {
+        Search.AddSQL(*query, "trashed>0")
+        if !hidden { Search.AddSQL(*query, " AND hidden=0 AND NOT EXISTS(SELECT 1 FROM json_each(photos.albums) j JOIN albums a ON a.name=j.value WHERE a.hidden=1 AND a.deleted=0)") }
+    }
+    else if name == "hidden" {
+        if !hidden { Search.AddSQL(*query, "0") }
+        else if album[0] != 0 { Search.AddSQL(*query, "trashed=0 AND (hidden=1 OR EXISTS(SELECT 1 FROM json_each(photos.albums) j JOIN albums a ON a.name=j.value WHERE a.hidden=1 AND a.deleted=0))") }
+        else { Search.AddSQL(*query, "trashed=0 AND hidden=1") }
+    }
     else {
-        Search.AddSQL(*query, "trashed=0 AND hidden=0")
+        Search.AddSQL(*query, "trashed=0 AND hidden=0 AND NOT EXISTS(SELECT 1 FROM json_each(photos.albums) j JOIN albums a ON a.name=j.value WHERE a.hidden=1 AND a.deleted=0)")
         if name == "favorites" { Search.AddSQL(*query," AND favorite=1") }
         else if name == "videos" { Search.AddSQL(*query," AND kind='video'") }
         else if name == "archive" { Search.AddSQL(*query," AND (archived=1 OR EXISTS(SELECT 1 FROM json_each(photos.albums) j JOIN albums a ON a.name=j.value WHERE a.archived=1 AND a.deleted=0))") }
@@ -110,7 +117,7 @@ ReadPage :: (database: *void, json: string, path: string) -> string {
     }
     // A saved search never turns into a Hidden or Trash album, even when
     // callers combine it with another gallery view or an unlocked vault.
-    if filter[0] != 0 { Search.AddSQL(*query," AND trashed=0 AND hidden=0") }
+    if filter[0] != 0 { Search.AddSQL(*query," AND trashed=0 AND hidden=0 AND NOT EXISTS(SELECT 1 FROM json_each(photos.albums) j JOIN albums a ON a.name=j.value WHERE a.hidden=1 AND a.deleted=0)") }
     if FieldAt(json,0,"photo_id") >= 0 {
         identity: [65]u8
         if ReadStringText(json,FieldAt(json,0,"photo_id"),identity[:]) != 64 { return Failure("Choose a valid gallery photo") }

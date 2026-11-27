@@ -149,7 +149,7 @@ CancelSwipe :: () {
     SelectionDrag.Reset(*swipe)
     Model.ClearSwipeSelection(); swipe_end = -1
 }
-GalleryHit :: (px: float32, py: float32, body: Rectangle, cell: float32, nearest: bool) -> s32 {
+GalleryHit :: (px: float32, py: float32, body: Rectangle, cell: float32, album_height: float32, nearest: bool) -> s32 {
     if Model.count == 0 || body.width <= 0.0 || body.height <= 0.0 ||
         px < body.x || px >= body.x+body.width { return -1 }
     if !nearest && (py < body.y || py >= body.y+body.height) { return -1 }
@@ -157,7 +157,7 @@ GalleryHit :: (px: float32, py: float32, body: Rectangle, cell: float32, nearest
         if py < body.y { py = body.y }
         if py >= body.y+body.height { py = body.y+body.height-1.0 }
     }
-    local_y := py-body.y+cast(float32)Model.scroll
+    local_y := py-body.y+cast(float32)Model.scroll-album_height
     first: s32; end := Model.count
     while first < end {
         middle := (first+end)/2
@@ -175,11 +175,11 @@ GalleryHit :: (px: float32, py: float32, body: Rectangle, cell: float32, nearest
     }
     return ifx nearest then closest else -1
 }
-SwipeSelection :: (session: Session, pointer: Input.PointerFrame, body: Rectangle, cell: float32) -> bool {
+SwipeSelection :: (session: Session, pointer: Input.PointerFrame, body: Rectangle, cell: float32, album_height: float32) -> bool {
     eligible := Model.swipe_selection_enabled && !Model.busy && !Model.CatalogView() && !Model.guest_active &&
         !Model.app_locked && Model.editor == "" && Model.selected < 0 && HostWindow.WindowFocused() &&
         (Model.view != "hidden" || Model.vault_unlocked)
-    hit := GalleryHit(pointer.x,pointer.y,body,cell,swipe.active)
+    hit := GalleryHit(pointer.x,pointer.y,body,cell,album_height,swipe.active)
     selected := hit >= 0 && Model.IsPicked(TextView(Model.photos[hit].id[:Model.photos[hit].id_size]))
     decision := SelectionDrag.Update(*swipe,eligible,hit,selected,
         pointer.x,pointer.y,pointer.pressed,pointer.down,pointer.released,
@@ -192,9 +192,9 @@ SwipeSelection :: (session: Session, pointer: Input.PointerFrame, body: Rectangl
     if decision.claimed {
         Input.TreePointerCancel(session); ScrollDevice.ScrollDeviceRelease()
         Model.scroll += decision.scroll
-        maximum := cast(s32)(feed_height-body.height); if maximum < 0 { maximum = 0 }
+        maximum := cast(s32)(album_height+feed_height-body.height); if maximum < 0 { maximum = 0 }
         if Model.scroll < 0 { Model.scroll = 0 }; if Model.scroll > maximum { Model.scroll = maximum }
-        hit = GalleryHit(pointer.x,pointer.y,body,cell,true)
+        hit = GalleryHit(pointer.x,pointer.y,body,cell,album_height,true)
         if hit >= 0 && hit != swipe_end && !decision.canceled {
             // Rebuild from the initial selection so reversing the gesture
             // restores items outside its current range, including older picks.
@@ -692,7 +692,14 @@ Frame :: (session: Session, viewport: Rectangle) -> s32 {
     if Model.editor == "collage" && key == Input.KeyEscape { Model.CancelEditor(); key = 0 }
     if (Model.editor == "image_crop" || Model.editor == "video_crop") && key == Input.KeyEscape { Model.FinishCrop(false) }
     if !Model.focused && !Model.search_focused && Model.editor == "" {
-        if key == Input.KeyEscape { Input.TreePointerCancel(session); CancelSwipe(); swipe_reflow = false; if Viewer.expanded { Viewer.expanded = false } else if Model.selected >= 0 { Model.selected = -1; Viewer.Reset() } else { Model.ClearSelection() } }
+        if key == Input.KeyEscape {
+            Input.TreePointerCancel(session); CancelSwipe(); swipe_reflow = false
+            if Viewer.expanded { Viewer.expanded = false }
+            else if Model.selected >= 0 { Model.selected = -1; Viewer.Reset() }
+            else if Model.selecting { Model.ClearSelection() }
+            else if Model.album[0] != 0 { Model.Navigate(ifx Model.view == "hidden" then "hidden" else "albums") }
+            else { Model.ClearSelection() }
+        }
         if Model.selected >= 0 && !Model.loading {
             if key == Input.KeyLeft { Model.Choose(Model.selected - 1) }
             if key == Input.KeyRight { Model.Choose(Model.selected + 1) }
@@ -807,14 +814,11 @@ Frame :: (session: Session, viewport: Rectangle) -> s32 {
             Model.SaveEditor()
         }
         if Action(session, 94, "Cancel", .{x + 118.0, body.y + 172.0, 94.0, 38.0}, !Model.loading) { if Model.editor == "video_trim" { Model.editor = "video"; Model.focused = false } else { Model.CancelEditor() } }
-    } else if Model.view == "hidden" && !Model.vault_unlocked {
+    } else if Model.view == "hidden" && Model.vault_configured && !Model.vault_unlocked {
         Label(session, 290, "Hidden is locked", .{x + 18.0, body.y + 24.0, width - 36.0, 40.0}, 26)
         Label(session, 291, "Authenticate to view, export or change hidden photos.", .{x + 18.0, body.y + 88.0, width - 36.0, 30.0}, 15)
-        if Model.vault_configured {
-            if Action(session, 292, "Unlock Hidden", .{x + 18.0, body.y + 144.0, 180.0, 40.0}, !Model.loading) { Model.BeginEdit("vault_unlock", "Unlock Hidden", "", "Your local Hidden password") }
-        } else {
-            Label(session, 293, "Create a password for Hidden on this desktop.", .{x + 18.0, body.y + 128.0, width - 36.0, 30.0}, 15)
-            if Action(session, 294, "Create password", .{x + 18.0, body.y + 184.0, 180.0, 40.0}, !Model.loading) { Model.BeginEdit("vault_setup", "Create Hidden password", "", "Choose at least 8 characters and a password you can remember") }
+        if Action(session, 292, "Unlock Hidden", .{x + 18.0, body.y + 144.0, 180.0, 40.0}, !Model.loading) {
+            Model.BeginEdit("vault_unlock", "Unlock Hidden", "", "Your local Hidden password")
         }
     } else if Model.view == "sync" {
         Label(session, 70, "Local by design", .{x + 18.0, body.y + 24.0, width - 36.0, 36.0}, 26)
@@ -1042,6 +1046,16 @@ Frame :: (session: Session, viewport: Rectangle) -> s32 {
                 body.y += 44.0; body.height -= 44.0
             }
             if Model.album[0] != 0 && !GallerySelecting() {
+                hidden_album := Model.view == "hidden"
+                if Action(session, 9625, ifx hidden_album then "Hidden" else "Albums", .{x, body.y, 94.0, 36.0}, true) {
+                    Model.Navigate(ifx hidden_album then "hidden" else "albums")
+                }
+                if Model.album_filter[0] == 0 {
+                    if Action(session, 9626, ifx hidden_album then "Unhide album" else "Hide album", .{x + 104.0, body.y, 136.0, 36.0}, !Model.loading) {
+                        Model.Apply("album_hidden")
+                    }
+                }
+                body.y += 44.0; body.height -= 44.0
                 step := (width - 24.0) / 4.0
                 if Action(session, 203, "Description", .{x, body.y, step, 36.0}, !Model.loading) { Model.BeginEdit("album_description", "Album description", TextUntilNul(Model.album_description[:]), "Describe this album") }
                 pin_label := ifx Model.AlbumPlace() then (ifx Model.album_pinned then "Unpin place" else "Pin place") else (ifx Model.album_pinned then "Unpin album" else "Pin album")
@@ -1091,23 +1105,44 @@ Frame :: (session: Session, viewport: Rectangle) -> s32 {
         item_count := ifx Model.CatalogView() then Model.album_count else Model.count
         height: float32 = ifx Model.CatalogView() then 68.0 else cell + 12.0
         rows := ifx Model.CatalogView() then item_count else (item_count + cols - 1) / cols
-        props: Scroll.Props; props.key = 80; props.bounds = body; props.content_height = cast(s32)(ifx Model.CatalogView() then cast(float32)rows * height else LayoutFeed(cols,height)); props.scroll_offset = Model.scroll
+        hidden_catalog := Model.view == "hidden" && Model.album[0] == 0 && Model.album_count > 0
+        album_height: float32 = ifx hidden_catalog then 36.0 + cast(float32)Model.album_count * 68.0 else 0.0
+        props: Scroll.Props; props.key = 80; props.bounds = body
+        props.content_height = cast(s32)(ifx Model.CatalogView() then cast(float32)rows * height else album_height + LayoutFeed(cols,height)); props.scroll_offset = Model.scroll
         swiping := false
-        if !Model.CatalogView() { swiping = SwipeSelection(session,pointer,body,cell); props.scroll_offset = Model.scroll }
+        if !Model.CatalogView() { swiping = SwipeSelection(session,pointer,body,cell,album_height); props.scroll_offset = Model.scroll }
         ScrollDevice.BeginScrollFrame(session,.{pointer.x,pointer.y},pointer.pressed && !swiping,pointer.down && !swiping,
             pointer.released && !swiping,ifx swiping then 0.0 else Input.PointerWheelTake(session,body),cast(float64)Clock.Milliseconds()/1000.0)
         scrolling := Scroll.Draw(session, props); Model.scroll = scrolling.scroll_offset
+        if hidden_catalog {
+            top := body.y - cast(float32)Model.scroll
+            if top + 30.0 >= body.y {
+                Label(session, 9635, "Hidden albums", .{x, top, width, 30.0}, 20)
+            }
+            for index: 0..Model.album_count - 1 {
+                y := top + 36.0 + cast(float32)index * 68.0
+                if y > body.y + body.height { break }
+                if y + 56.0 < body.y { continue }
+                item := *Model.catalog[index]
+                name := TextUntilNul(item.name[:])
+                ImageAt(session, cast(u64)(4200000 + index), TextUntilNul(item.thumbnail[:]), name, .{x, y, 56.0, 56.0}, true)
+                if Action(session, 8300 + index, name, .{x + 68.0, y, width - 68.0, 56.0}, !Model.loading && !GallerySelecting()) {
+                    Model.Set(Model.album[:], name)
+                    Model.offset = 0; Model.scroll = 0; Model.Request(); break
+                }
+            }
+        }
         first: s32
         if !Model.CatalogView() {
             end := item_count
             while first < end {
                 middle := (first + end) / 2
-                if item_y[middle] + height < cast(float32)Model.scroll { first = middle + 1 } else { end = middle }
+                if album_height + item_y[middle] + height < cast(float32)Model.scroll { first = middle + 1 } else { end = middle }
             }
         }
         for i: first..item_count - 1 {
             bx := x + (ifx Model.CatalogView() then 0.0 else cast(float32)item_column[i] * (cell + 12.0))
-            by := body.y + (ifx Model.CatalogView() then cast(float32)i * height else item_y[i]) - cast(float32)Model.scroll
+            by := body.y + (ifx Model.CatalogView() then cast(float32)i * height else album_height + item_y[i]) - cast(float32)Model.scroll
             if by - 42.0 > body.y + body.height { break }
             if !Model.CatalogView() && group_start[i] && by - 42.0 < body.y + body.height && by > body.y {
                 heading := Headings.DayHeading(Headings.DayNumber(TextView(Model.photos[i].date[:Model.photos[i].date_size])), HeadingToday(), HeadingLocale())
@@ -1162,8 +1197,8 @@ Frame :: (session: Session, viewport: Rectangle) -> s32 {
             }
         }
         if scrolling.opened { unused End(session) }
-        if !Model.CatalogView() && cast(float32)Model.scroll + body.height + height * 2.0 >= feed_height { Model.More() }
-        if item_count == 0 { Label(session, 90, ifx Model.view == "semantic" && Model.search[0] == 0 then "Describe a photo above, then choose Find." else (ifx Model.total == 0 then "Import a local folder to begin." else "No items match this view or search."), .{x + 20.0, body.y + 48.0, width - 40.0, 40.0}, 18) }
+        if !Model.CatalogView() && cast(float32)Model.scroll + body.height + height * 2.0 >= album_height + feed_height { Model.More() }
+        if item_count == 0 && !hidden_catalog { Label(session, 90, ifx Model.view == "semantic" && Model.search[0] == 0 then "Describe a photo above, then choose Find." else (ifx Model.total == 0 then "Import a local folder to begin." else "No items match this view or search."), .{x + 20.0, body.y + 48.0, width - 40.0, 40.0}, 18) }
     }
     footer := viewport.y + viewport.height - 42.0
     guest_ready := Model.view != "hidden" && Model.view != "trash" && (Model.selected>=0 || Model.picked_count>0 || (Model.album[0]!=0 && Model.matches>0))
@@ -1171,11 +1206,27 @@ Frame :: (session: Session, viewport: Rectangle) -> s32 {
     if guest_ready {
         if Action(session,560,"Guest view",.{x+width-330.0,footer-2.0,176.0,34.0},!Model.loading && Model.editor == "") { Model.BeginGuest() }
     }
-    if Model.view == "hidden" && Model.vault_unlocked {
+    if Model.view == "hidden" && Model.vault_configured && Model.vault_unlocked {
         if Action(session, 296, "Change password", .{x + width - 330.0, footer - 2.0, 176.0, 34.0}, !Model.loading && Model.editor == "") { Model.BeginEdit("vault_change", "Change Hidden password", "", "Choose at least 8 characters; changing it locks Hidden on this desktop") }
         if Action(session, 295, "Lock Hidden", .{x + width - 142.0, footer - 2.0, 142.0, 34.0}, !Model.loading) { Model.StopPlayback(); Model.Apply("vault_lock"); Model.vault_unlocked = false; Model.Wipe(Model.vault_token[:]); Model.selected = -1; Model.CancelEditor() }
+    }
+    if Model.view == "hidden" && !Model.vault_configured && Model.editor == "" {
+        if Action(session, 294, "Set password", .{x + width - 142.0, footer - 2.0, 142.0, 34.0}, !Model.loading) {
+            Model.BeginEdit("vault_setup", "Set Hidden password", "", "Choose at least 8 characters to lock Hidden")
+        }
     }
     return 0
 }
 
+}
+
+App :: #import "kryon/app";
+
+Draw :: (frame: App.Frame) {
+    session := Session.{.slot = frame.slot, .epoch = frame.epoch}
+    unused Frame(session, frame.viewport)
+}
+
+main :: () -> s32 {
+    return App.Run(App.Window.{.title = "Photos", .width = 1280, .height = 840}, Draw)
 }

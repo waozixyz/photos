@@ -6,6 +6,7 @@ from pathlib import Path
 import struct
 import subprocess
 import threading
+import time
 
 from .library import LibraryError, atomic, packed
 from . import access_sessions
@@ -18,6 +19,8 @@ def configured(library):
 
 
 def unlocked(library, token):
+    if not configured(library):
+        return True
     with guard:
         return access_sessions.deadline(library, access_sessions.HIDDEN, token) > 0
 
@@ -33,6 +36,8 @@ def revoke_all(library):
 
 
 def deadline(library, token):
+    if not configured(library):
+        return time.monotonic() + 5.0
     with guard:
         return access_sessions.deadline(library, access_sessions.HIDDEN, token)
 

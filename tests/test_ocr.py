@@ -80,10 +80,10 @@ class TextTest(unittest.TestCase):
         self.assertIn('HELLO',' '.join(w['text'] for w in result['text_words']))
 
     def test_locked_hidden_trash_video_and_expiring_scan_are_denied(self):
+        token = vault.authenticate(self.library, 'Synthetic OCR password', setup=True)
         self.library.edit(self.id,'hidden_set','1')
         with patch('photos.ocr.scan', side_effect=AssertionError('Locked scan must not run')):
             self.assertIn('error',self.request(view='hidden'))
-        token = vault.authenticate(self.library, 'Synthetic OCR password', setup=True)
         def expire(library, photo, language):
             vault.lock(library, token)
             return dict(text_words=[dict(text='SECRET')],text_width=1000,text_height=400)
@@ -97,6 +97,7 @@ class TextTest(unittest.TestCase):
         with self.assertRaisesRegex(LibraryError,'Choose a photo'): self.request()
 
     def test_concurrent_hide_or_trash_and_cache_hits_require_fresh_access(self):
+        vault.authenticate(self.library, 'Synthetic OCR password', setup=True)
         self.actual(); self.request()
         self.library.edit(self.id,'hidden_set','1')
         self.assertIn('error', self.request())

@@ -73,9 +73,10 @@ Mutate :: (database: *void, action: string, name: string, value: string, search:
             if !valid { return "Choose a visible photo in this album for its cover" }
         }
         sql = "UPDATE albums SET cover=?1,updated=max(updated+0.000001,?2),dirty=1 WHERE id=?3"; bindValue = true
-    } else if action == "pinned" || action == "archived" {
+    } else if action == "pinned" || action == "archived" || action == "hidden" {
         if action == "archived" && smart { return "Archive individual photos or regular albums; smart albums are saved searches" }
-        sql = ifx action == "pinned" then "UPDATE albums SET pinned=1-pinned,updated=max(updated+0.000001,?2),dirty=1 WHERE id=?3" else "UPDATE albums SET archived=1-archived,updated=max(updated+0.000001,?2),dirty=1 WHERE id=?3"
+        if action == "hidden" && smart { return "Hide individual photos or regular albums; smart albums are saved searches" }
+        sql = ifx action == "pinned" then "UPDATE albums SET pinned=1-pinned,updated=max(updated+0.000001,?2),dirty=1 WHERE id=?3" else (ifx action == "archived" then "UPDATE albums SET archived=1-archived,updated=max(updated+0.000001,?2),dirty=1 WHERE id=?3" else "UPDATE albums SET hidden=1-hidden,updated=max(updated+0.000001,?2),dirty=1 WHERE id=?3")
     } else if action == "delete_empty" {
         if !smart {
             if SqlitePrepareText(database,"SELECT 1 FROM photos,json_each(photos.albums) WHERE value=? LIMIT 1",-1,*statement,null) != SQLITE_OK { return "Cannot check album members" }

@@ -9,7 +9,7 @@ from PIL import Image
 
 from motion_fixtures import jpeg, heif, samsung, extended_jpeg, samsung_heif
 from test_live import movie
-from photos import editing, live, motion
+from photos import editing, live, motion, vault
 from photos.export import Export
 from photos.library import Library, LibraryError, digest_file, packed
 from photos.sync import Client
@@ -95,6 +95,7 @@ class MotionTest(unittest.TestCase):
         self.assertEqual(self.library.query()['total'],1+len(cases))
 
     def test_hidden_trash_concurrent_revocation_and_cache_integrity(self):
+        vault.authenticate(self.library, 'Synthetic Motion Photo password', setup=True)
         first = self.request(action='playback_check',id=self.photo_id)
         Path(first['playback_path']).write_bytes(b'Tampered cache')
         second = self.request(action='playback_check',id=self.photo_id)

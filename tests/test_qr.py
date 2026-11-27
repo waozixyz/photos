@@ -68,10 +68,10 @@ class QRTest(unittest.TestCase):
         self.assertEqual(result['qr_codes'],[]);self.assertEqual(result['qr_unsupported'],1)
 
     def test_locked_hidden_trash_video_and_slow_scan_are_denied(self):
+        token = vault.authenticate(self.library,'Synthetic QR password',setup=True)
         self.library.edit(self.id,'hidden_set','1')
         with patch('photos.qr.scan',side_effect=AssertionError('Locked scanning must not run')):
             self.assertIn('error',self.request(view='hidden'))
-        token = vault.authenticate(self.library,'Synthetic QR password',setup=True)
         self.assertEqual(len(self.request(view='hidden',vault_token=token)['qr_codes']),3)
         def expire(library,photo):
             vault.lock(library,token)
@@ -86,6 +86,7 @@ class QRTest(unittest.TestCase):
         with self.assertRaisesRegex(LibraryError,'Choose a photo'):self.request()
 
     def test_live_component_and_concurrent_privacy_changes_revoke_scanning(self):
+        vault.authenticate(self.library, 'Synthetic QR password', setup=True)
         path = self.source / 'Motion.mp4'; path.write_bytes(b'Synthetic video record')
         self.library.import_folders([self.source]);motion_id=digest_file(path)
         self.assertTrue(live.pair(self.library,self.id,motion_id))
@@ -100,6 +101,7 @@ class QRTest(unittest.TestCase):
             with self.assertRaisesRegex(LibraryError,'Restore'):self.request()
 
     def test_materialization_rechecks_access_and_uses_only_existing_pinned_client(self):
+        vault.authenticate(self.library, 'Synthetic QR password', setup=True)
         self.library.original(self.library.photo(self.id)).unlink()
         with self.assertRaisesRegex(LibraryError,'Download'):self.request()
         def restore(client,photo_id):

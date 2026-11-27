@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from photos import decoding
+from photos import decoding, vault
 from photos.library import Library, LibraryError, digest_file
 from photos.worker import process as request
 from codec_fixtures import dng, heic
@@ -67,6 +67,7 @@ class DecodeTest(unittest.TestCase):
         self.assertEqual(list((self.library.root / 'private/display').iterdir()), [])
 
     def test_hidden_decoder_does_not_run_locked_or_return_a_concurrent_hidden_path(self):
+        vault.authenticate(self.library, 'Synthetic decoding password', setup=True)
         path = self.source / 'Hidden.heic'
         heic(path)
         self.library.import_folders([self.source.parent])

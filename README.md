@@ -619,7 +619,9 @@ folder exports include them in sidecars. Enable People independently on a restor
 device. Disable People hides its groups and named-person search while retaining
 the local index for later use. No network recognition or public node is used.
 
-Hidden requires a separate local password, with confirmation when first created.
+Open Hidden to browse hidden albums and photos. Set Hidden password adds an
+optional local lock, with confirmation when first created. Escape closes an
+open album and returns to its album list.
 The native Ziran helper uses libsodium's Argon2id verifier; passwords never enter
 process arguments or app inspection state. Locked photos cannot be read, exported
 or changed through the local service, including hidden items in Trash and mixed

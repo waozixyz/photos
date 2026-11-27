@@ -127,6 +127,11 @@ class Library:
                 self.db.execute('BEGIN IMMEDIATE')
                 if 'auto_people' not in {row[1] for row in self.db.execute('PRAGMA table_info(albums)')}:
                     self.db.execute("ALTER TABLE albums ADD COLUMN auto_people TEXT NOT NULL DEFAULT '[]'")
+        if 'hidden' not in {row[1] for row in self.db.execute('PRAGMA table_info(albums)')}:
+            with self.db:
+                self.db.execute('BEGIN IMMEDIATE')
+                if 'hidden' not in {row[1] for row in self.db.execute('PRAGMA table_info(albums)')}:
+                    self.db.execute('ALTER TABLE albums ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0')
         # An album shared as entity data has a random record ID; keep it, and
         # the shared record with fields other apps add.
         for column in ('entity', 'record'):
@@ -451,17 +456,22 @@ class Library:
         return native_edit.album_change(self, name, action, value, search, source)
 
     def album_list(self, mode='active', sort='name', search=''):
-        if mode not in {'active', 'archived', 'empty', 'all', 'places'} or sort not in {'name', 'newest', 'oldest'}:
+        if mode not in {'active', 'archived', 'empty', 'all', 'places', 'hidden'} or sort not in {'name', 'newest', 'oldest'}:
             raise LibraryError('Choose a valid album filter and ordering')
         members = {}
-        for row in self.db.execute('''SELECT p.id,p.taken,j.value FROM photos p,json_each(p.albums) j
-                                      WHERE p.trashed=0 AND p.hidden=0
-                                      AND coalesce(json_extract(p.metadata,'$.photosLive.photo'),'')=''
-                                      AND (json_extract(p.metadata,'$.photosLive.video') IS NULL OR EXISTS(
-                                        SELECT 1 FROM photos m WHERE m.id=json_extract(p.metadata,'$.photosLive.video')
-                                        AND m.kind='video' AND m.hidden=0 AND m.trashed=0
-                                        AND json_extract(m.metadata,'$.photosLive.photo')=p.id))
-                                      ORDER BY p.taken DESC,p.id'''):
+        member_sql = ('''SELECT p.id,p.taken,j.value FROM photos p,json_each(p.albums) j
+                         WHERE p.trashed=0
+                         AND coalesce(json_extract(p.metadata,'$.photosLive.photo'),'')=''
+                         ORDER BY p.taken DESC,p.id''' if mode == 'hidden' else
+                      '''SELECT p.id,p.taken,j.value FROM photos p,json_each(p.albums) j
+                         WHERE p.trashed=0 AND p.hidden=0
+                         AND coalesce(json_extract(p.metadata,'$.photosLive.photo'),'')=''
+                         AND (json_extract(p.metadata,'$.photosLive.video') IS NULL OR EXISTS(
+                           SELECT 1 FROM photos m WHERE m.id=json_extract(p.metadata,'$.photosLive.video')
+                           AND m.kind='video' AND m.hidden=0 AND m.trashed=0
+                           AND json_extract(m.metadata,'$.photosLive.photo')=p.id))
+                         ORDER BY p.taken DESC,p.id''')
+        for row in self.db.execute(member_sql):
             members.setdefault(row['value'], []).append(row['id'])
         result = []
         for row in self.db.execute('SELECT * FROM albums WHERE deleted=0'):
@@ -469,6 +479,11 @@ class Library:
             from .places import is_place
             place = is_place(album['filter'])
             if mode == 'places' and not place:
+                continue
+            is_hidden = bool(album.get('hidden', 0))
+            if mode == 'hidden' and not is_hidden:
+                continue
+            if mode != 'hidden' and is_hidden:
                 continue
             ids = members.get(album['name'], [])
             if search and search.casefold() not in album['name'].casefold():
@@ -584,7 +599,12 @@ class Library:
             photo['live'] = int(bool(json.loads(photo['metadata']).get('photosLive', {}).get('video')) or motion.descriptor(photo) is not None)
             photo['albums'] = json.loads(photo['albums'])
             photos.append(photo)
-        albums = self.album_list('places' if view == 'places' else album_mode, album_sort, search if view in {'albums', 'places'} else '')
+        if view == 'hidden':
+            albums = self.album_list('hidden', album_sort, search) if hidden_access else []
+        else:
+            # Hidden album covers are returned only through the Hidden view.
+            mode = 'active' if album_mode == 'hidden' else album_mode
+            albums = self.album_list('places' if view == 'places' else mode, album_sort, search if view in {'albums', 'places'} else '')
         totals = self.db.execute('SELECT COUNT(*),COALESCE(SUM(size),0),SUM(dirty) FROM photos').fetchone()
         album_pending = self.db.execute('SELECT COUNT(*) FROM albums WHERE dirty=1').fetchone()[0]
         result = dict(photos=photos, count=count, albums=albums, total=totals[0], bytes=totals[1], pending=(totals[2] or 0) + album_pending,
@@ -611,7 +631,7 @@ class Library:
             result['map_image'] = str(Path(__file__).resolve().parents[1] / 'assets/world.png')
         if album:
             row = self.db.execute('SELECT * FROM albums WHERE name=? AND deleted=0', (album,)).fetchone()
-            if row:
+            if row and (not row['hidden'] or (view == 'hidden' and hidden_access)):
                 result['album_detail'] = shown_album(row)
                 from .places import is_place
                 result['album_detail']['place'] = int(is_place(row['filter']))

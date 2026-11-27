@@ -74,6 +74,7 @@ class VideoTest(unittest.TestCase):
         self.assertNotIn('playback_path',process({**request,'vault_token':token},self.config))
 
     def test_playback_rechecks_access_after_downloading_the_original(self):
+        vault.authenticate(self.library, 'Synthetic video password', setup=True)
         stored = self.library.original(self.library.photo(self.photo_id))
         stored.unlink()
         def download(client,photo_id):
@@ -185,6 +186,7 @@ class VideoTest(unittest.TestCase):
         self.assertEqual(self.source.read_bytes(),self.original)
 
     def test_hidden_expiry_and_concurrent_trash_during_processing_prevent_copy(self):
+        vault.authenticate(self.library, 'Synthetic video password', setup=True)
         self.library.edit(self.photo_id,'hidden')
         denied=process(dict(action='video_save',id=self.photo_id,value=[0,3000,90,0]),self.config)
         self.assertIn('locked',denied['error'])

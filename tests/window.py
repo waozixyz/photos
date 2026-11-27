@@ -123,7 +123,7 @@ with tempfile.TemporaryDirectory() as folder:
         action('Rename album');enter('Empty renamed');action('Save')
         action('Pin album');assert library.album_details('Empty renamed')['pinned']==1
         action('Archive album');assert library.album_details('Empty renamed')['archived']==1
-        action('Albums');state('albums');action('Active albums');state('albums')
+        xdo('key','Escape');state('albums');action('Active albums');state('albums')
         action('Empty renamed');action('Unarchive album');action('Delete empty album');state('albums')
         action('Archived albums');action('Empty albums');state('albums')
         subprocess.run(['import','-window',window,str(output/'albums.png')],check=True)
@@ -203,10 +203,9 @@ with tempfile.TemporaryDirectory() as folder:
             assert 0 <= control['x'] and control['x']+control['width']<=720.1, control
         action('Cancel')
         xdo('windowsize',window,1180,880)
-        action('Hide');action('Hidden');state('hidden',0)
-        assert not state()['vault_unlocked']
-        subprocess.run(['import','-window',window,str(output/'hidden-locked.png')],check=True)
-        action('Create password');enter('Synthetic window password')
+        action('Hide');action('Hidden');state('hidden',1)
+        assert state()['vault_unlocked']
+        action('Set password');enter('Synthetic window password')
         subprocess.run(['import','-window',window,str(output/'hidden-password.png')],check=True)
         action('Save')
         assert state()['editor']=='vault_confirm'
@@ -217,6 +216,7 @@ with tempfile.TemporaryDirectory() as folder:
         assert 'Synthetic window password' not in json.dumps(state())
         action(control=100);action('Edit image');action('Lock Hidden');state('hidden',0)
         assert state()['editor']=='' and not state()['vault_unlocked']
+        subprocess.run(['import','-window',window,str(output/'hidden-locked.png')],check=True)
         action('Unlock Hidden');enter('An incorrect password');action('Save')
         assert 'Incorrect password' in state()['status']
         enter('Synthetic window password');action('Save');state('hidden',1)

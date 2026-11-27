@@ -365,6 +365,7 @@ Migrate :: (lib: *Library) -> bool {
         !AddColumn(lib, "photos", "archived", "INTEGER NOT NULL DEFAULT 0") ||
         !AddColumn(lib, "albums", "filter", "TEXT NOT NULL DEFAULT ''") ||
         !AddColumn(lib, "albums", "auto_people", "TEXT NOT NULL DEFAULT '[]'") ||
+        !AddColumn(lib, "albums", "hidden", "INTEGER NOT NULL DEFAULT 0") ||
         !AddColumn(lib, "albums", "entity", "TEXT NOT NULL DEFAULT ''") ||
         !AddColumn(lib, "albums", "record", "TEXT NOT NULL DEFAULT '{}'") ||
         !AddColumn(lib, "people", "birth", "TEXT NOT NULL DEFAULT ''") { return false }

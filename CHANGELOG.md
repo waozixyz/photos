@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Press Escape to close the current album. Hidden albums and photos are viewable without a password unless you set a local Hidden password.
+
 - Use Mesh for private node sync; preserve account keys, library paths and encrypted backups, including legacy operator environment files.
 
 - Your photos and albums are now kept once for your whole account, so Diary and your other apps show the same photos instead of keeping copies of their own. Favorites, hidden, archive, trash, captions, tags and edits travel with each photo to every app.
