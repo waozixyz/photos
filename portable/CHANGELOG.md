@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Compose the portable Photos gallery and viewer in native TSX.
+
 ## [1.0.6] - 2026-11-16
 
 - Open Photos on current Inner Breeze hosts.

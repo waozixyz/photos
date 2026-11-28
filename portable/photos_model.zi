@@ -1,0 +1,299 @@
+// Native Photos state, dates and media-host access. Screen composition lives in TSX.
+#import "std/vec"
+#import "std/text"
+#import "apps/node_types"
+host_api :: #system_library "host_api";
+ReadAppHost :: () -> AppMessage #foreign host_api;
+WriteAppHost :: (message: AppMessage) #foreign host_api;
+ReadAppUiHost :: () -> AppUiFrame #foreign host_api;
+AppLocaleHost :: (key: string) -> string #foreign host_api;
+MediaQueryHost :: (day: string, trashed: bool) -> s32 #foreign host_api;
+MediaItemHost :: (index: s32) -> MediaEntry #foreign host_api;
+MediaAssetHost :: (hash: string, original: bool) -> string #foreign host_api;
+MediaPickHost :: () -> bool #foreign host_api;
+MediaStatusHost :: () -> MediaStatus #foreign host_api;
+MediaUpdateHost :: (hash: string, field: string, value: string) -> bool #foreign host_api;
+
+PHOTOS_VIEW_GALLERY :: 0
+PHOTOS_VIEW_PHOTO :: 1
+// The most photos one list shows; the host lists as many.
+PHOTOS_ROWS :: 20000
+PHOTOS_NOTICE_SECONDS :: 4
+
+frame: AppUiFrame;
+state: AppMessage;
+status: MediaStatus;
+view: s32 = PHOTOS_VIEW_GALLERY;
+trash: bool;
+// Each list keeps its own place.
+library_scroll: s32;
+trash_scroll: s32;
+open_index: s32 = -1;
+open_hash: string;
+notice: string;
+notice_until: s64;
+picks_seen: s32 = -1;
+// The list as laid out: each photo's capture day as YYYYMMDD, and the
+// first photo of each day.
+layout_revision: s32 = -1;
+layout_trash: bool;
+row_count: s32;
+row_day: [PHOTOS_ROWS]s32;
+section_count: s32;
+section_first: [PHOTOS_ROWS]s32;
+
+Finish :: () -> AppMessage { state.succeeded = true; return state }
+Notice :: (key: string) { notice = key; notice_until = state.time + PHOTOS_NOTICE_SECONDS }
+NoticeText :: () -> string {
+    if notice.count == 0 || state.time >= notice_until { return "" }
+    return AppLocaleHost(notice)
+}
+BeginView :: (message: AppMessage) {
+    frame = ReadAppUiHost()
+    state = message
+    Refresh()
+    FollowPicks()
+    if view == PHOTOS_VIEW_PHOTO { FindOpen() }
+}
+SelectTrash :: (selected: bool) {
+    if trash != selected { trash = selected; view = PHOTOS_VIEW_GALLERY }
+}
+SaveScroll :: (offset: s32) {
+    if trash { trash_scroll = offset } else { library_scroll = offset }
+}
+ToggleTrash :: (entry: MediaEntry) {
+    if MediaUpdateHost(entry.hash, "trashed", ifx entry.trashed then "0" else "1") {
+        Notice(ifx entry.trashed then "photos_restored" else "photos_moved_to_trash")
+    } else { Notice("photos_change_failed") }
+}
+
+// Dates.
+
+// 20261017 from "2026-10-17", or 0.
+DayNumber :: (day: string) -> s32 {
+    if day.count != 10 || day[4] != #char "-" || day[7] != #char "-" {
+        return 0
+    }
+    value: s32 = 0
+    index: s64 = 0
+    while index < 10 {
+        if index != 4 && index != 7 {
+            digit := day[index]
+            if digit < #char "0" || digit > #char "9" {
+                return 0
+            }
+            value = value * 10 + cast(s32)(digit - #char "0")
+        }
+        index += 1
+    }
+    return value
+}
+
+LeapYear :: (year: s32) -> bool {
+    return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+}
+
+MonthDays :: (year: s32, month: s32) -> s32 {
+    if month == 2 {
+        return ifx LeapYear(year) then 29 else 28
+    }
+    if month == 4 || month == 6 || month == 9 || month == 11 {
+        return 30
+    }
+    return 31
+}
+
+// The day before, as YYYYMMDD.
+DayBefore :: (day: s32) -> s32 {
+    year := day / 10000
+    month := (day / 100) % 100
+    date := day % 100
+    if date > 1 {
+        return day - 1
+    }
+    if month > 1 {
+        return year * 10000 + (month - 1) * 100 + MonthDays(year, month - 1)
+    }
+    return (year - 1) * 10000 + 1231
+}
+
+Number :: (out: *Vec(u8), value: s32, digits: s32) {
+    if digits >= 2 && value < 10 {
+        BuilderPrint(out, "0")
+    }
+    BuilderPrint(out, "%", value)
+}
+
+MonthKey :: (month: s32) -> string {
+    keys: [12]string = .["photos_month_1", "photos_month_2", "photos_month_3", "photos_month_4",
+    "photos_month_5", "photos_month_6", "photos_month_7", "photos_month_8", "photos_month_9",
+    "photos_month_10", "photos_month_11", "photos_month_12"]
+    if month < 1 || month > 12 {
+        return keys[0]
+    }
+    return keys[month - 1]
+}
+
+// A day's heading: Today, Yesterday, or the date in the person's language,
+// whose template names {d} or {dd} for the day, {m} or {mm} for the
+// month's number, {M} for its name and {y} for the year.
+DayHeading :: (day: s32) -> string {
+    today := DayNumber(status.today)
+    if day == today && today != 0 {
+        return AppLocaleHost("photos_today")
+    }
+    if today != 0 && day == DayBefore(today) {
+        return AppLocaleHost("photos_yesterday")
+    }
+    template := AppLocaleHost("photos_date")
+    year := day / 10000
+    month := (day / 100) % 100
+    date := day % 100
+    out: Vec(u8)
+    at: s64 = 0
+    while at < template.count {
+        rest := template[at:]
+        if rest.count >= 4 && rest[:4] == "{dd}" {
+            Number(*out, date, 2)
+            at += 4
+        } else if rest.count >= 4 && rest[:4] == "{mm}" {
+            Number(*out, month, 2)
+            at += 4
+        } else if rest.count >= 3 && rest[:3] == "{d}" {
+            Number(*out, date, 1)
+            at += 3
+        } else if rest.count >= 3 && rest[:3] == "{m}" {
+            Number(*out, month, 1)
+            at += 3
+        } else if rest.count >= 3 && rest[:3] == "{M}" {
+            BuilderPrint(*out, "%", AppLocaleHost(MonthKey(month)))
+            at += 3
+        } else if rest.count >= 3 && rest[:3] == "{y}" {
+            Number(*out, year, 4)
+            at += 3
+        } else {
+            unused VecPush(out, template[at])
+            at += 1
+        }
+    }
+    return BuilderFinish(out)
+}
+
+// The list.
+
+// Lists the photos of the view and lays them out again when they changed.
+Refresh :: () {
+    count := MediaQueryHost("", trash)
+    status = MediaStatusHost()
+    if count > PHOTOS_ROWS {
+        count = PHOTOS_ROWS
+    }
+    if layout_revision == status.revision && layout_trash == trash && row_count == count {
+        return
+    }
+    layout_revision = status.revision
+    layout_trash = trash
+    row_count = count
+    section_count = 0
+    index: s32 = 0
+    while index < count {
+        entry := MediaItemHost(index)
+        row_day[index] = DayNumber(entry.day)
+        if index == 0 || row_day[index] != row_day[index - 1] {
+            section_first[section_count] = index
+            section_count += 1
+        }
+        index += 1
+    }
+}
+
+SectionSize :: (section: s32) -> s32 {
+    last := ifx section + 1 < section_count then section_first[section + 1] else row_count
+    return last - section_first[section]
+}
+
+// Opens a photo of the list on its own.
+OpenPhoto :: (index: s32) {
+    if index < 0 || index >= row_count {
+        return
+    }
+    entry := MediaItemHost(index)
+    open_index = index
+    open_hash = entry.hash
+    view = PHOTOS_VIEW_PHOTO
+}
+
+PhotosBack :: () -> bool {
+    if view != PHOTOS_VIEW_PHOTO {
+        return false
+    }
+    view = PHOTOS_VIEW_GALLERY
+    open_index = -1
+    open_hash = ""
+    return true
+}
+
+// The open photo's place in the list, which may have moved since: a photo
+// added or arriving from another device, or the open one moved away.
+FindOpen :: () {
+    if open_index >= 0 && open_index < row_count && MediaItemHost(open_index).hash == open_hash {
+        return
+    }
+    index: s32 = 0
+    while index < row_count {
+        if MediaItemHost(index).hash == open_hash {
+            open_index = index
+            return
+        }
+        index += 1
+    }
+    // It left this list: show the one now in its place.
+    if row_count == 0 {
+        view = PHOTOS_VIEW_GALLERY
+        open_index = -1
+        return
+    }
+    if open_index >= row_count {
+        open_index = row_count - 1
+    }
+    if open_index < 0 {
+        open_index = 0
+    }
+    open_hash = MediaItemHost(open_index).hash
+}
+
+// What the last pick did, once it finished.
+FollowPicks :: () {
+    if picks_seen < 0 {
+        picks_seen = status.picks
+        return
+    }
+    if status.picks == picks_seen {
+        return
+    }
+    picks_seen = status.picks
+    if status.added {
+        Notice("photos_added")
+    } else if status.existed {
+        Notice("photos_already_added")
+    } else if status.failed {
+        Notice("photos_add_failed")
+    }
+    if status.added || status.existed {
+        // Show the photo where it now is, in the library.
+        trash = false
+        view = PHOTOS_VIEW_GALLERY
+        library_scroll = 0
+    }
+}
+
+// When a photo was taken: its day's heading and, when known, its time.
+TakenText :: (entry: MediaEntry) -> string {
+    heading := DayHeading(DayNumber(entry.day))
+    if entry.taken.count < 16 || entry.taken[10] != #char "T" {
+        return heading
+    }
+    out: Vec(u8)
+    BuilderPrint(*out, "% · %", heading, entry.taken[11:16])
+    return BuilderFinish(out)
+}

@@ -2,209 +2,182 @@
   "format": 1,
   "packages": [
     {
-      "commit": "c96f5e3de9c4488f4e6c97f59f5245f22fda22f7",
+      "commit": "9cc6872f75447c3a24c16764f9829d0f58751cb0",
       "dependencies": {},
-      "id": "p0dd67588478f9a3e",
-      "name": "libsamplerate",
-      "ref": "c96f5e3de9c4488f4e6c97f59f5245f22fda22f7",
-      "source": true,
-      "url": "https://github.com/libsndfile/libsamplerate.git"
-    },
-    {
-      "commit": "829a65d769d935c4852f8159e964312c0957260a",
-      "dependencies": {},
-      "id": "p16cd0434af3dff7b",
-      "name": "sdl3",
-      "ref": "829a65d769d935c4852f8159e964312c0957260a",
-      "source": true,
-      "url": "https://github.com/libsdl-org/SDL.git"
-    },
-    {
-      "commit": "f26a552247e2cd367fd33def6860d903cac6ab8a",
-      "dependencies": {"av1": "p5d7d12505a42f7b3", "dav1d": "pb24767b9eb34d961", "image_codec": "p69c0e968ae5735d9", "libaom": "p74ab3cb6eb3b86fa", "libavif": "p57c0272208aae8db"},
-      "dependency_refs": {"av1": "bd278217e2bac754d868b3d6502eac4257658d4b", "dav1d": "54706fc6bc0cdecab7e9593974a4039cc038fca7", "image_codec": "360553150917f352e49e1beb78917370792ccaef", "libaom": "b141d9c45db236335351c8a4b2a14b3ade27c937", "libavif": "1aadfad932c98c069a1204261b1856f81f3bc199"},
-      "id": "p274c2dd6d03a7c0c",
-      "name": "avif",
-      "ref": "f26a552247e2cd367fd33def6860d903cac6ab8a",
-      "url": "https://github.com/ziranlang/avif.git"
-    },
-    {
-      "commit": "ec6ed304767e10c125ab2820f3b01d6fd773e147",
-      "dependencies": {"image_codec": "p69c0e968ae5735d9", "libwebp": "p3b3c785a0e17e605"},
-      "dependency_refs": {"image_codec": "360553150917f352e49e1beb78917370792ccaef", "libwebp": "1844042d1ca751e62e61df7617dba19c98588339"},
-      "id": "p2af20e0c835b1c63",
-      "name": "webp",
-      "ref": "ec6ed304767e10c125ab2820f3b01d6fd773e147",
-      "url": "https://github.com/ziranlang/webp.git"
-    },
-    {
-      "commit": "1844042d1ca751e62e61df7617dba19c98588339",
-      "dependencies": {},
-      "id": "p3b3c785a0e17e605",
-      "name": "libwebp",
-      "ref": "1844042d1ca751e62e61df7617dba19c98588339",
-      "source": true,
-      "url": "https://github.com/webmproject/libwebp.git"
-    },
-    {
-      "commit": "395d2aa8c7a0cf578b8086c6853baca9df56be5b",
-      "dependencies": {},
-      "id": "p52c1ebf1bba9ea88",
-      "name": "liboqs",
-      "ref": "main",
-      "source": true,
-      "url": "https://github.com/open-quantum-safe/liboqs.git"
-    },
-    {
-      "commit": "1aadfad932c98c069a1204261b1856f81f3bc199",
-      "dependencies": {},
-      "id": "p57c0272208aae8db",
-      "name": "libavif",
-      "ref": "1aadfad932c98c069a1204261b1856f81f3bc199",
-      "source": true,
-      "url": "https://github.com/AOMediaCodec/libavif.git"
-    },
-    {
-      "commit": "bd278217e2bac754d868b3d6502eac4257658d4b",
-      "dependencies": {"dav1d": "pb24767b9eb34d961", "image_codec": "p69c0e968ae5735d9", "libaom": "p74ab3cb6eb3b86fa"},
-      "dependency_refs": {"dav1d": "54706fc6bc0cdecab7e9593974a4039cc038fca7", "image_codec": "360553150917f352e49e1beb78917370792ccaef", "libaom": "b141d9c45db236335351c8a4b2a14b3ade27c937"},
-      "id": "p5d7d12505a42f7b3",
-      "name": "av1",
-      "ref": "bd278217e2bac754d868b3d6502eac4257658d4b",
-      "url": "https://github.com/ziranlang/av1.git"
-    },
-    {
-      "commit": "360553150917f352e49e1beb78917370792ccaef",
-      "dependencies": {},
-      "id": "p69c0e968ae5735d9",
-      "name": "image-codec",
-      "ref": "360553150917f352e49e1beb78917370792ccaef",
-      "url": "https://github.com/ziranlang/image-codec.git"
-    },
-    {
-      "commit": "22d2ddbdc236796953c905a05a2cebf5ab1b4ff3",
-      "dependencies": {"liboqs": "p52c1ebf1bba9ea88"},
-      "dependency_refs": {"liboqs": "main"},
-      "id": "p7098ac9cd92f7e5f",
-      "name": "Oqs",
+      "id": "github_com_kryonlabs_mingcute_9cc6872f7544",
+      "name": "mingcute",
       "ref": "master",
-      "url": "https://github.com/ziranlang/oqs.git"
+      "url": "https://github.com/kryonlabs/mingcute.git"
     },
     {
       "commit": "b141d9c45db236335351c8a4b2a14b3ade27c937",
       "dependencies": {},
-      "id": "p74ab3cb6eb3b86fa",
+      "id": "src_aomedia_googlesource_com_aom_b141d9c45db2",
       "name": "libaom",
       "ref": "b141d9c45db236335351c8a4b2a14b3ade27c937",
       "source": true,
       "url": "https://aomedia.googlesource.com/aom"
     },
     {
-      "commit": "c1ac6095d01bcfdd4c5ae49c4636aaf9a0303449",
-      "dependencies": {"crypto": "pc23fbf455e97614d", "oqs": "p7098ac9cd92f7e5f"},
-      "dependency_refs": {"crypto": "master", "oqs": "master"},
-      "id": "p8204ae87a845c1c3",
-      "name": "mesh_client",
-      "ref": "c1ac6095d01bcfdd4c5ae49c4636aaf9a0303449",
-      "url": "https://github.com/ziranlang/mesh-client.git"
+      "commit": "1aadfad932c98c069a1204261b1856f81f3bc199",
+      "dependencies": {},
+      "id": "src_github_com_AOMediaCodec_libavif_1aadfad932c9",
+      "name": "libavif",
+      "ref": "1aadfad932c98c069a1204261b1856f81f3bc199",
+      "source": true,
+      "url": "https://github.com/AOMediaCodec/libavif.git"
+    },
+    {
+      "commit": "829a65d769d935c4852f8159e964312c0957260a",
+      "dependencies": {},
+      "id": "src_github_com_libsdl_org_SDL_829a65d769d9",
+      "name": "sdl3",
+      "ref": "829a65d769d935c4852f8159e964312c0957260a",
+      "source": true,
+      "url": "https://github.com/libsdl-org/SDL.git"
+    },
+    {
+      "commit": "c96f5e3de9c4488f4e6c97f59f5245f22fda22f7",
+      "dependencies": {},
+      "id": "src_github_com_libsndfile_libsamplerate_c96f5e3de9c4",
+      "name": "libsamplerate",
+      "ref": "c96f5e3de9c4488f4e6c97f59f5245f22fda22f7",
+      "source": true,
+      "url": "https://github.com/libsndfile/libsamplerate.git"
+    },
+    {
+      "commit": "395d2aa8c7a0cf578b8086c6853baca9df56be5b",
+      "dependencies": {},
+      "id": "src_github_com_open_quantum_safe_liboqs_395d2aa8c7a0",
+      "name": "liboqs",
+      "ref": "main",
+      "source": true,
+      "url": "https://github.com/open-quantum-safe/liboqs.git"
     },
     {
       "commit": "54706fc6bc0cdecab7e9593974a4039cc038fca7",
       "dependencies": {},
-      "id": "pb24767b9eb34d961",
+      "id": "src_github_com_videolan_dav1d_54706fc6bc0c",
       "name": "dav1d",
       "ref": "54706fc6bc0cdecab7e9593974a4039cc038fca7",
       "source": true,
       "url": "https://github.com/videolan/dav1d.git"
     },
     {
-      "commit": "ce5837f80e8ce6cb8d2d9f77915095d764da3485",
-      "dependencies": {"dr_libs": "pb7c2dd1c09da0c1c", "libopus": "pe1fe9bbe80bf1d6d", "libsamplerate": "p0dd67588478f9a3e", "stb": "pe4a63e2d6e0424e7"},
-      "dependency_refs": {"dr_libs": "f12e197fd462e4c22873fbd70d11b1d2f2c1dc3c", "libopus": "ddbe48383984d56acd9e1ab6a090c54ca6b735a6", "libsamplerate": "c96f5e3de9c4488f4e6c97f59f5245f22fda22f7", "stb": "9600522de53973336fa033a289858a4354cbb04c"},
-      "id": "pb46a53117b2530ce",
-      "name": "audio",
-      "ref": "ce5837f80e8ce6cb8d2d9f77915095d764da3485",
-      "url": "https://github.com/ziranlang/audio.git"
-    },
-    {
-      "commit": "f12e197fd462e4c22873fbd70d11b1d2f2c1dc3c",
+      "commit": "1844042d1ca751e62e61df7617dba19c98588339",
       "dependencies": {},
-      "id": "pb7c2dd1c09da0c1c",
-      "name": "dr_libs",
-      "ref": "f12e197fd462e4c22873fbd70d11b1d2f2c1dc3c",
+      "id": "src_github_com_webmproject_libwebp_1844042d1ca7",
+      "name": "libwebp",
+      "ref": "1844042d1ca751e62e61df7617dba19c98588339",
       "source": true,
-      "url": "https://github.com/mackron/dr_libs.git"
-    },
-    {
-      "commit": "944826f70779a6b6cd53f6b06a75b36f4d8a2558",
-      "dependencies": {},
-      "id": "pc23fbf455e97614d",
-      "name": "crypto",
-      "ref": "master",
-      "url": "https://github.com/ziranlang/crypto.git"
-    },
-    {
-      "commit": "fafa2cea97d0cb379d832086ba45a989fa6f9c8e",
-      "dependencies": {},
-      "id": "pcc7aa76725f2fb2f",
-      "name": "raylib",
-      "ref": "fafa2cea97d0cb379d832086ba45a989fa6f9c8e",
-      "source": true,
-      "url": "https://github.com/raysan5/raylib.git"
-    },
-    {
-      "commit": "40f598a1719bc99bbef7b61649aa168e923ef1f5",
-      "dependencies": {"crypto": "pc23fbf455e97614d", "kryon": "peb1e86e2b07f33bb", "mesh_client": "p8204ae87a845c1c3"},
-      "dependency_refs": {"crypto": "master", "kryon": "3f72441949d4e16094834fa9220e5d7fa77a0ac0", "mesh_client": "c1ac6095d01bcfdd4c5ae49c4636aaf9a0303449"},
-      "id": "pd0b0496bce01d79f",
-      "name": "Apps",
-      "ref": "40f598a1719bc99bbef7b61649aa168e923ef1f5",
-      "url": "https://github.com/waozixyz/apps.git"
-    },
-    {
-      "commit": "9cc6872f75447c3a24c16764f9829d0f58751cb0",
-      "dependencies": {},
-      "id": "pe1027b9d16704793",
-      "name": "mingcute",
-      "ref": "master",
-      "url": "https://github.com/kryonlabs/mingcute.git"
+      "url": "https://github.com/webmproject/libwebp.git"
     },
     {
       "commit": "ddbe48383984d56acd9e1ab6a090c54ca6b735a6",
       "dependencies": {},
-      "id": "pe1fe9bbe80bf1d6d",
+      "id": "src_github_com_xiph_opus_ddbe48383984",
       "name": "libopus",
       "ref": "ddbe48383984d56acd9e1ab6a090c54ca6b735a6",
       "source": true,
       "url": "https://github.com/xiph/opus.git"
     },
     {
-      "commit": "9600522de53973336fa033a289858a4354cbb04c",
-      "dependencies": {},
-      "id": "pe4a63e2d6e0424e7",
-      "name": "stb",
-      "ref": "9600522de53973336fa033a289858a4354cbb04c",
-      "source": true,
-      "url": "https://github.com/nothings/stb.git"
+      "commit": "6dd57498151ea2d0cb08db5f835aa2593aaef7e7",
+      "dependencies": {"audio": "waozi_xyz_ziranlang_audio_b5c6b56b7117", "avif": "waozi_xyz_ziranlang_avif_6ff696d436b6", "image_codec": "waozi_xyz_ziranlang_image_codec_3017f0d1cc56", "libaom": "src_aomedia_googlesource_com_aom_b141d9c45db2", "libavif": "src_github_com_AOMediaCodec_libavif_1aadfad932c9", "libwebp": "src_github_com_webmproject_libwebp_1844042d1ca7", "sdl3": "src_github_com_libsdl_org_SDL_829a65d769d9", "webp": "waozi_xyz_ziranlang_webp_4b9a61d32460"},
+      "dependency_refs": {"audio": "b5c6b56b71172c4361ae01e3afdd2118bdac0975", "avif": "6ff696d436b6b4f142eb1e3ecf210de7adfa048f", "image_codec": "3017f0d1cc56975aa29c600a1f55a62e1193cf7b", "libaom": "b141d9c45db236335351c8a4b2a14b3ade27c937", "libavif": "1aadfad932c98c069a1204261b1856f81f3bc199", "libwebp": "1844042d1ca751e62e61df7617dba19c98588339", "sdl3": "829a65d769d935c4852f8159e964312c0957260a", "webp": "4b9a61d32460d481624fe0f83996a7de50327dfe"},
+      "id": "waozi_xyz_kryonlabs_kryon_6dd57498151e",
+      "name": "kryon",
+      "ref": "6dd57498151ea2d0cb08db5f835aa2593aaef7e7",
+      "url": "https://git.waozi.xyz/kryonlabs/kryon.git"
     },
     {
-      "commit": "3f72441949d4e16094834fa9220e5d7fa77a0ac0",
-      "dependencies": {"audio": "pb46a53117b2530ce", "avif": "p274c2dd6d03a7c0c", "image_codec": "p69c0e968ae5735d9", "libaom": "p74ab3cb6eb3b86fa", "libavif": "p57c0272208aae8db", "libwebp": "p3b3c785a0e17e605", "raylib": "pcc7aa76725f2fb2f", "sdl3": "p16cd0434af3dff7b", "webp": "p2af20e0c835b1c63"},
-      "dependency_refs": {"audio": "ce5837f80e8ce6cb8d2d9f77915095d764da3485", "avif": "f26a552247e2cd367fd33def6860d903cac6ab8a", "image_codec": "360553150917f352e49e1beb78917370792ccaef", "libaom": "b141d9c45db236335351c8a4b2a14b3ade27c937", "libavif": "1aadfad932c98c069a1204261b1856f81f3bc199", "libwebp": "1844042d1ca751e62e61df7617dba19c98588339", "raylib": "fafa2cea97d0cb379d832086ba45a989fa6f9c8e", "sdl3": "829a65d769d935c4852f8159e964312c0957260a", "webp": "ec6ed304767e10c125ab2820f3b01d6fd773e147"},
-      "id": "peb1e86e2b07f33bb",
-      "name": "kryon",
-      "ref": "3f72441949d4e16094834fa9220e5d7fa77a0ac0",
-      "url": "https://github.com/kryonlabs/kryon.git"
+      "commit": "b6122d899903065f27691ee0851d8e62e54066fa",
+      "dependencies": {"crypto": "waozi_xyz_ziranlang_crypto_b650c1444b99", "kryon": "waozi_xyz_kryonlabs_kryon_6dd57498151e", "mesh_client": "waozi_xyz_ziranlang_mesh_client_84ce51938ece"},
+      "dependency_refs": {"crypto": "b650c1444b99a672d78b5c1a54f7026b345c1dfe", "kryon": "6dd57498151ea2d0cb08db5f835aa2593aaef7e7", "mesh_client": "84ce51938ece21e1cf531beecd3b10f48c890bf9"},
+      "id": "waozi_xyz_waozi_apps_b6122d899903",
+      "name": "Apps",
+      "ref": "b6122d899903065f27691ee0851d8e62e54066fa",
+      "url": "https://git.waozi.xyz/waozi/apps.git"
+    },
+    {
+      "commit": "b5c6b56b71172c4361ae01e3afdd2118bdac0975",
+      "dependencies": {"libopus": "src_github_com_xiph_opus_ddbe48383984", "libsamplerate": "src_github_com_libsndfile_libsamplerate_c96f5e3de9c4"},
+      "dependency_refs": {"libopus": "ddbe48383984d56acd9e1ab6a090c54ca6b735a6", "libsamplerate": "c96f5e3de9c4488f4e6c97f59f5245f22fda22f7"},
+      "id": "waozi_xyz_ziranlang_audio_b5c6b56b7117",
+      "name": "audio",
+      "ref": "b5c6b56b71172c4361ae01e3afdd2118bdac0975",
+      "url": "https://git.waozi.xyz/ziranlang/audio.git"
+    },
+    {
+      "commit": "bed54d12dc5a8cf8e6a514b2a49d3592d6cecb65",
+      "dependencies": {"dav1d": "src_github_com_videolan_dav1d_54706fc6bc0c", "image_codec": "waozi_xyz_ziranlang_image_codec_3017f0d1cc56", "libaom": "src_aomedia_googlesource_com_aom_b141d9c45db2"},
+      "dependency_refs": {"dav1d": "54706fc6bc0cdecab7e9593974a4039cc038fca7", "image_codec": "3017f0d1cc56975aa29c600a1f55a62e1193cf7b", "libaom": "b141d9c45db236335351c8a4b2a14b3ade27c937"},
+      "id": "waozi_xyz_ziranlang_av1_bed54d12dc5a",
+      "name": "av1",
+      "ref": "bed54d12dc5a8cf8e6a514b2a49d3592d6cecb65",
+      "url": "https://git.waozi.xyz/ziranlang/av1.git"
+    },
+    {
+      "commit": "6ff696d436b6b4f142eb1e3ecf210de7adfa048f",
+      "dependencies": {"av1": "waozi_xyz_ziranlang_av1_bed54d12dc5a", "dav1d": "src_github_com_videolan_dav1d_54706fc6bc0c", "image_codec": "waozi_xyz_ziranlang_image_codec_3017f0d1cc56", "libaom": "src_aomedia_googlesource_com_aom_b141d9c45db2", "libavif": "src_github_com_AOMediaCodec_libavif_1aadfad932c9"},
+      "dependency_refs": {"av1": "bed54d12dc5a8cf8e6a514b2a49d3592d6cecb65", "dav1d": "54706fc6bc0cdecab7e9593974a4039cc038fca7", "image_codec": "3017f0d1cc56975aa29c600a1f55a62e1193cf7b", "libaom": "b141d9c45db236335351c8a4b2a14b3ade27c937", "libavif": "1aadfad932c98c069a1204261b1856f81f3bc199"},
+      "id": "waozi_xyz_ziranlang_avif_6ff696d436b6",
+      "name": "avif",
+      "ref": "6ff696d436b6b4f142eb1e3ecf210de7adfa048f",
+      "url": "https://git.waozi.xyz/ziranlang/avif.git"
+    },
+    {
+      "commit": "b650c1444b99a672d78b5c1a54f7026b345c1dfe",
+      "dependencies": {},
+      "id": "waozi_xyz_ziranlang_crypto_b650c1444b99",
+      "name": "crypto",
+      "ref": "b650c1444b99a672d78b5c1a54f7026b345c1dfe",
+      "url": "https://git.waozi.xyz/ziranlang/crypto.git"
+    },
+    {
+      "commit": "3017f0d1cc56975aa29c600a1f55a62e1193cf7b",
+      "dependencies": {},
+      "id": "waozi_xyz_ziranlang_image_codec_3017f0d1cc56",
+      "name": "image-codec",
+      "ref": "3017f0d1cc56975aa29c600a1f55a62e1193cf7b",
+      "url": "https://git.waozi.xyz/ziranlang/image-codec.git"
+    },
+    {
+      "commit": "84ce51938ece21e1cf531beecd3b10f48c890bf9",
+      "dependencies": {"crypto": "waozi_xyz_ziranlang_crypto_b650c1444b99", "oqs": "waozi_xyz_ziranlang_oqs_22d2ddbdc236"},
+      "dependency_refs": {"crypto": "b650c1444b99a672d78b5c1a54f7026b345c1dfe", "oqs": "22d2ddbdc236796953c905a05a2cebf5ab1b4ff3"},
+      "id": "waozi_xyz_ziranlang_mesh_client_84ce51938ece",
+      "name": "mesh_client",
+      "ref": "84ce51938ece21e1cf531beecd3b10f48c890bf9",
+      "url": "https://git.waozi.xyz/ziranlang/mesh-client.git"
+    },
+    {
+      "commit": "22d2ddbdc236796953c905a05a2cebf5ab1b4ff3",
+      "dependencies": {"liboqs": "src_github_com_open_quantum_safe_liboqs_395d2aa8c7a0"},
+      "dependency_refs": {"liboqs": "main"},
+      "id": "waozi_xyz_ziranlang_oqs_22d2ddbdc236",
+      "name": "Oqs",
+      "ref": "22d2ddbdc236796953c905a05a2cebf5ab1b4ff3",
+      "url": "https://git.waozi.xyz/ziranlang/oqs.git"
+    },
+    {
+      "commit": "4b9a61d32460d481624fe0f83996a7de50327dfe",
+      "dependencies": {"image_codec": "waozi_xyz_ziranlang_image_codec_3017f0d1cc56", "libwebp": "src_github_com_webmproject_libwebp_1844042d1ca7"},
+      "dependency_refs": {"image_codec": "3017f0d1cc56975aa29c600a1f55a62e1193cf7b", "libwebp": "1844042d1ca751e62e61df7617dba19c98588339"},
+      "id": "waozi_xyz_ziranlang_webp_4b9a61d32460",
+      "name": "webp",
+      "ref": "4b9a61d32460d481624fe0f83996a7de50327dfe",
+      "url": "https://git.waozi.xyz/ziranlang/webp.git"
     }
   ],
   "root": {
-    "dependencies": {"apps": "pd0b0496bce01d79f", "kryon": "peb1e86e2b07f33bb", "mingcute": "pe1027b9d16704793"},
-    "dependency_refs": {"apps": "40f598a1719bc99bbef7b61649aa168e923ef1f5", "kryon": "3f72441949d4e16094834fa9220e5d7fa77a0ac0", "mingcute": "master"},
+    "dependencies": {"apps": "waozi_xyz_waozi_apps_b6122d899903", "kryon": "waozi_xyz_kryonlabs_kryon_6dd57498151e", "mingcute": "github_com_kryonlabs_mingcute_9cc6872f7544"},
+    "dependency_refs": {"apps": "b6122d899903065f27691ee0851d8e62e54066fa", "kryon": "6dd57498151ea2d0cb08db5f835aa2593aaef7e7", "mingcute": "master"},
     "name": "Photos"
   },
   "toolchain": {
-    "commit": "e0367fa9c5731dcf9bb84ed7f3d294570d8c0bda",
-    "ref": "e0367fa9c5731dcf9bb84ed7f3d294570d8c0bda",
-    "url": "https://github.com/ziranlang/ziran.git"
+    "commit": "ef3f600d0434282b0d994a46a171042362e6c4fc",
+    "ref": "ef3f600d0434282b0d994a46a171042362e6c4fc",
+    "url": "https://git.waozi.xyz/ziranlang/ziran.git"
   }
 }

@@ -1,4 +1,7 @@
-"""Validate the real module artifact with the supported signer, using a test key."""
+"""Validate a development ZX envelope with a disposable key and temporary ledger.
+
+The historical production ledger and signed release identity remain unchanged.
+"""
 import copy
 from hashlib import sha256
 import importlib.util
@@ -11,6 +14,17 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 root = Path(__file__).resolve().parent.parent
+bundle_directory = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else root / "build/node-apps"
+production_ledger = root / "portable/versions.json"
+production_bytes = production_ledger.read_bytes()
+ledger = json.loads(production_bytes)
+revision = int.from_bytes((bundle_directory / "photos.zx").read_bytes()[4:8], "little")
+assert revision == 29, "The pinned development toolchain must emit ZX29"
+development_ledger = copy.deepcopy(ledger)
+development_ledger["zx_revision"] = revision
+# This disposable identity cannot overwrite the published version/sequence.
+development_ledger["node_apps"]["photos"].update(version="0.0.0", sequence=1)
+(root / "build/tests").mkdir(parents=True, exist_ok=True)
 spec = importlib.util.spec_from_file_location("node_release", Path(sys.argv[1]) / "scripts/node_release.py")
 publisher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(publisher)
@@ -22,16 +36,29 @@ pin = {
         serialization.Encoding.Raw, serialization.PublicFormat.Raw
     ).hex(),
 }
-release, data = publisher.node_app_release(
-    "photos", key, pin["key_id"], ledger_path=root / "portable/versions.json",
-    bundle_directory=root / "build/node-apps",
-)
+# A new runtime must never silently package under the historical production ledger.
+try:
+    publisher.node_app_release("photos", key, pin["key_id"], ledger_path=production_ledger,
+                               bundle_directory=bundle_directory)
+except ValueError as error:
+    assert "ZX revision" in str(error)
+else:
+    raise AssertionError("development ZX accepted by historical production ledger")
+with tempfile.TemporaryDirectory(prefix="photos-ledger-", dir=root / "build/tests") as folder:
+    fixture = Path(folder) / "versions.json"
+    fixture.write_text(json.dumps(development_ledger))
+    release, data = publisher.node_app_release(
+        "photos", key, pin["key_id"], beta=True, ledger_path=fixture,
+        bundle_directory=bundle_directory,
+    )
+assert production_ledger.read_bytes() == production_bytes
 publisher.validate_release(release, "inbe.photos", [pin])
 assert release["host_api"] == 43 and release["module_api"] == 2
 assert release["data_schema"] == 0 and release["dependencies"] == []
-assert release["version"] == "1.0.6" and release["sequence"] == 7
-assert data == (root / "build/node-apps/photos.zx").read_bytes()
-assert data[:8] == b"ZX\0\0\x1c\0\0\0", "Photos must use the current ZX28 format"
+assert release["version"] == "0.0.0" and release["sequence"] == 1
+assert release["channel"] == "beta"
+assert data == (bundle_directory / "photos.zx").read_bytes()
+assert data[:8] == b"ZX\0\0\x1d\0\0\0", "Development Photos must use ZX29"
 assert release["artifacts"] == [{"variant": "module", "sha256": sha256(data).hexdigest(), "size": len(data)}]
 for field, value in (("host_api", 41), ("module_api", 3), ("version", "1.0.7")):
     tampered = copy.deepcopy(release)
@@ -75,4 +102,5 @@ with tempfile.TemporaryDirectory(prefix="photos-package-", dir=root / "build/tes
     else:
         raise AssertionError("an occupied version and sequence were overwritten")
     assert (directory / "latest-v2.json").read_bytes() == encode(release)
-print("Photos local package: host 43/module 2, payload identity, signature and tamper rejection passed")
+assert production_ledger.read_bytes() == production_bytes
+print("Photos development package: ZX29, node/2, payload identity, signature, tamper rejection and unchanged production ledger passed")

@@ -8,10 +8,16 @@
 #import "kryon/session"
 #import "kryon/geometry"
 #import "kryon/tree"
-#import "kryon/tree_draw"
+#import "kryon/Frame"
 #import "kryon/tree_input"
 #import "kryon/input_protocol"
 Raster :: #import "component_raster_host";
+
+#if #defined(PHOTOS_PORTABLE_TEST) {
+    BundlePath :: "build/photos.zx"
+} else {
+    BundlePath :: "build/node-apps/photos.zx"
+}
 
 message: AppMessage;
 response: AppMessage;
@@ -173,7 +179,7 @@ HasAsset :: (bundle: *void, path: string) -> bool {
 main :: () -> s32 {
     if !Raster.ComponentRasterBegin() { return 19 }
     defer { Raster.ComponentRasterClose() }
-    bundle := OpenBundle(HostTextData("build/node-apps/photos.zx"))
+    bundle := OpenBundle(HostTextData(BundlePath))
     if bundle == null { print("cannot open Photos ZX\n"); return 1 }
     defer { CloseBundle(bundle) }
     if !HasAsset(bundle, "assets/photos/achievements.json") ||
