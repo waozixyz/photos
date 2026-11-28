@@ -1,0 +1,387 @@
+Collage :: #import "collage";
+#import "kryon/session"
+#import "kryon/geometry"
+#import "kryon/drawing_props"
+#import "kryon/control_props"
+#import "kryon/key_input"
+#import "kryon/tree"
+ContextMenu :: #import "kryon/context_menu";
+EnteTheme :: #import "ente_theme";
+Icons :: #import "ente_icons";
+using Model :: #import "model";
+Headings :: #import "day_heading";
+Calendar :: #import "std/date_parse";
+#if #defined(POSIX_THREADS) {
+    HeadingClock :: #import "std/date_time_linux";
+    Environment :: #import "std/environment_linux";
+}
+HeadingToday :: () -> s32 {
+    #if #defined(POSIX_THREADS) {
+        // The library groups capture dates in UTC.
+        now := Calendar.CivilFromUnix(HeadingClock.UnixNow())
+        return now.year * 10000 + now.month * 100 + now.day
+    } else {
+        return Model.calendar_day
+    }
+}
+HeadingLocale :: () -> string {
+    #if #defined(POSIX_THREADS) {
+        locale := Environment.EnvironmentText("LC_ALL")
+        if locale.count == 0 { locale = Environment.EnvironmentText("LC_TIME") }
+        if locale.count == 0 { locale = Environment.EnvironmentText("LANG") }
+        return locale
+    } else { return "en" }
+}
+#import "std/date_parse"
+#import "std/text"
+Playback :: #import "playback";
+Crop :: #import "crop";
+Viewer :: #import "viewer";
+Map :: #import "map";
+TextDetection :: #import "text_detection";
+QRDetection :: #import "qr_detection";
+SelectionDrag :: #import "selection_drag";
+HostWindow :: #import "kryon/Window";
+#if #defined(POSIX_THREADS) {
+    Clock :: #import "kryon/ClockLinux";
+    HostTheme :: #import "kryon/SystemThemeHostLinux";
+    Window :: #import "desktop";
+    Record :: (id: s32, label: string, bounds: Rectangle, enabled: bool) {
+        Window.Record(id, label, bounds.x, bounds.y, bounds.width, bounds.height, enabled)
+    }
+    Prepare :: () {
+        Window.Prepare()
+        PrepareTheme()
+    }
+    Publish :: () { Window.Publish() }
+} else {
+    Clock :: #import "kryon/Clock";
+    HostTheme :: #import "kryon/SystemThemeHost";
+    Record :: (id: s32, label: string, bounds: Rectangle, enabled: bool) {}
+    Prepare :: () { PrepareTheme() }
+    Publish :: () {}
+}
+Input :: #import "kryon/tree_input";
+Frames :: #import "kryon/Frame";
+ScrollDevice :: #import "kryon/ScrollDevice";
+#import "std/text_buffer"
+
+theme_revision: s64;
+theme_polled: s64 = -1;
+sidebar_collapsed: bool;
+viewer_info_open: bool;
+info_scroll: s32;
+bulk_more_open: bool;
+search_blur: bool;
+
+album_menu_open: bool;
+album_menu_x: float32;
+album_menu_y: float32;
+album_menu_name: [513]u8;
+album_menu_desc: [1025]u8;
+album_menu_filter: [513]u8;
+album_menu_count: s32;
+album_menu_pinned: bool;
+album_menu_archived: bool;
+album_menu_hidden: bool;
+album_menu_smart: bool;
+album_menu_place: bool;
+
+OpenAlbumMenu :: (item: *Album, px: float32, py: float32) {
+    album_menu_open = true
+    album_menu_x = px
+    album_menu_y = py
+    Model.Set(album_menu_name[:], TextUntilNul(item.name[:]))
+    Model.Set(album_menu_desc[:], TextUntilNul(item.description[:]))
+    Model.Set(album_menu_filter[:], TextUntilNul(item.filter[:]))
+    album_menu_count = item.count
+    album_menu_pinned = item.pinned
+    album_menu_archived = item.archived
+    album_menu_hidden = item.hidden
+    album_menu_smart = item.smart
+    album_menu_place = item.place
+}
+
+OpenCurrentAlbumMenu :: (px: float32, py: float32) {
+    album_menu_open = true
+    album_menu_x = px
+    album_menu_y = py
+    Model.Set(album_menu_name[:], TextUntilNul(Model.album[:]))
+    Model.Set(album_menu_desc[:], TextUntilNul(Model.album_description[:]))
+    Model.Set(album_menu_filter[:], TextUntilNul(Model.album_filter[:]))
+    album_menu_count = Model.matches
+    album_menu_pinned = Model.album_pinned
+    album_menu_archived = Model.album_archived
+    album_menu_hidden = Model.album_hidden
+    album_menu_smart = Model.album_filter[0] != 0
+    album_menu_place = Model.AlbumPlace()
+}
+
+RequestAlbumDelete :: (name: string, item_count: s32, smart: bool, place: bool) {
+    if name == "" || Model.loading { return }
+    if item_count == 0 || smart || place {
+        Model.ApplyAlbum("album_delete", name)
+    } else {
+        Model.CancelEditor()
+        Model.Set(Model.target_album[:], name)
+        Model.editor = "album_delete_confirm"
+    }
+}
+
+
+PrepareTheme :: () {
+    now := Clock.Milliseconds()
+    if theme_polled >= 0 && now >= theme_polled && now - theme_polled < 500 { return }
+    theme_polled = now
+    if EnteTheme.Ensure(HostTheme.SystemPaletteRead()) { theme_revision += 1 }
+}
+
+// Justified Ente mosaic layout: preserves photo aspect ratios with crisp 4px gutters.
+item_x: Vec(float32);
+item_y: Vec(float32);
+item_w: Vec(float32);
+item_h: Vec(float32);
+group_start: Vec(bool);
+layout_count: s32 = -1;
+layout_width: float32;
+layout_revision: s64;
+feed_height: float32;
+
+PhotoAspect :: (index: s32) -> float32 {
+    photo := *Model.photos[index]
+    if photo.width <= 0 || photo.height <= 0 { return 1.0 }
+    ratio := cast(float32)photo.width / cast(float32)photo.height
+    if ratio < 0.65 { ratio = 0.65 }
+    if ratio > 2.20 { ratio = 2.20 }
+    return ratio
+}
+
+IsGroupStart :: (index: s32) -> bool {
+    if Model.view == "large" || Model.view == "similar" || Model.view == "similar_groups" { return false }
+    if index == 0 { return true }
+    return TextView(Model.photos[index].date[:Model.photos[index].date_size]) != TextView(Model.photos[index - 1].date[:Model.photos[index - 1].date_size])
+}
+
+LayoutFeed :: (width: float32) -> float32 {
+    if width < 120.0 { width = 120.0 }
+    if layout_count == Model.count && layout_width == width && layout_revision == Model.revision { return feed_height }
+    VecClear(item_x); VecClear(item_y); VecClear(item_w); VecClear(item_h); VecClear(group_start)
+    gap: float32 = 4.0
+    target_h: float32 = ifx width < 680.0 then 164.0 else 204.0
+    y: float32 = 0.0
+    i: s32 = 0
+    while i < Model.count {
+        started := IsGroupStart(i)
+        if started {
+            if i > 0 { y += 16.0 }
+            y += 38.0
+        }
+        // Gather one date group up to next date boundary.
+        group_end := i + 1
+        while group_end < Model.count && !IsGroupStart(group_end) { group_end += 1 }
+        row_start := i
+        while row_start < group_end {
+            row_end := row_start
+            aspect_sum: float32 = 0.0
+            full_row := false
+            while row_end < group_end {
+                aspect := PhotoAspect(row_end)
+                next_sum := aspect_sum + aspect
+                row_len := row_end - row_start + 1
+                natural_w := next_sum * target_h + cast(float32)(row_len - 1) * gap
+                aspect_sum = next_sum
+                row_end += 1
+                if natural_w >= width {
+                    full_row = true
+                    break
+                }
+            }
+            row_len := row_end - row_start
+            avail := width - cast(float32)(row_len - 1) * gap
+            row_h := target_h
+            if full_row && aspect_sum > 0.0 {
+                row_h = avail / aspect_sum
+                if row_h < 120.0 { row_h = 120.0 }
+                if row_h > 280.0 { row_h = 280.0 }
+            }
+            cursor_x: float32 = 0.0
+            for k: row_start..row_end - 1 {
+                w := PhotoAspect(k) * row_h
+                if full_row && k == row_end - 1 {
+                    rem := width - cursor_x
+                    if rem > 40.0 { w = rem }
+                }
+                unused VecPush(item_x, cursor_x)
+                unused VecPush(item_y, y)
+                unused VecPush(item_w, w)
+                unused VecPush(item_h, row_h)
+                unused VecPush(group_start, started && k == i)
+                cursor_x += w + gap
+            }
+            y += row_h + gap
+            row_start = row_end
+        }
+        i = group_end
+    }
+    feed_height = y + 24.0
+    layout_count = Model.count
+    layout_width = width
+    layout_revision = Model.revision
+    return feed_height
+}
+
+close_requested: bool;
+retained_revision: s64 = -1;
+retained_theme: s64 = -1;
+retained_scroll: s32 = -1;
+retained_view: string;
+retained_selection: s32 = -1;
+retained_selecting: bool;
+retained_sidebar: bool;
+retained_info: bool;
+retained_bulk_more: bool;
+retained_album_menu: bool;
+retained_cover_pick: bool;
+hidden_album_start: s32;
+retained_hidden_album_start: s32 = -1;
+
+RetainView :: (session: Session) -> bool {
+    unchanged := retained_revision == Model.visual_revision && retained_theme == theme_revision &&
+        retained_scroll == Model.scroll && retained_view == Model.view && retained_selection == Model.picked_count &&
+        retained_selecting == Model.selecting && retained_sidebar == sidebar_collapsed &&
+        retained_info == viewer_info_open && retained_bulk_more == bulk_more_open &&
+        retained_album_menu == album_menu_open && retained_cover_pick == Model.cover_picking &&
+        retained_hidden_album_start == hidden_album_start
+    retained_revision = Model.visual_revision; retained_theme = theme_revision
+    retained_scroll = Model.scroll; retained_view = Model.view; retained_selection = Model.picked_count
+    retained_selecting = Model.selecting; retained_sidebar = sidebar_collapsed
+    retained_info = viewer_info_open; retained_bulk_more = bulk_more_open
+    retained_album_menu = album_menu_open; retained_cover_pick = Model.cover_picking
+    retained_hidden_album_start = hidden_album_start
+    if !unchanged || Model.loading || Model.busy || Model.editor != "" || Model.selected >= 0 ||
+        Model.app_locked || Model.guest_active || Model.slide_active || Model.slide_picking ||
+        album_menu_open || Model.cover_picking || search_blur ||
+        Model.view == "map" || swipe.pending || swipe.active || close_requested { return false }
+    return Frames.RetainFrame(session)
+}
+
+swipe: SelectionDrag.State;
+swipe_epoch: s64;
+swipe_end: s32 = -1;
+swipe_selecting: bool;
+swipe_reflow: bool;
+swipe_body_y: float32;
+swipe_body_inset: float32;
+
+GallerySelecting :: () -> bool { return Model.selecting && (!swipe.pending || swipe_selecting) }
+CancelSwipe :: () {
+    if swipe.active && !swipe_selecting && Model.selecting { swipe_reflow = true }
+    SelectionDrag.Reset(*swipe)
+    Model.ClearSwipeSelection(); swipe_end = -1
+}
+
+GalleryHit :: (px: float32, py: float32, body: Rectangle, nearest: bool) -> s32 {
+    if Model.count == 0 || body.width <= 0.0 || body.height <= 0.0 ||
+        px < body.x || px >= body.x + body.width { return -1 }
+    if !nearest && (py < body.y || py >= body.y + body.height) { return -1 }
+    if nearest {
+        if py < body.y { py = body.y }
+        if py >= body.y + body.height { py = body.y + body.height - 1.0 }
+    }
+    local_x := px - body.x
+    local_y := py - body.y + cast(float32)Model.scroll
+    first: s32; end := Model.count
+    while first < end {
+        middle := (first + end) / 2
+        if item_y[middle] + item_h[middle] <= local_y { first = middle + 1 } else { end = middle }
+    }
+    if first >= Model.count { return ifx nearest then Model.count - 1 else -1 }
+    row := item_y[first]; closest := first
+    for i: first..Model.count - 1 {
+        if item_y[i] != row { break }
+        if local_x >= item_x[i] && local_x < item_x[i] + item_w[i] {
+            if nearest || local_y >= row { return i }; return -1
+        }
+        if local_x >= item_x[i] { closest = i }
+    }
+    return ifx nearest then closest else -1
+}
+
+SwipeSelection :: (session: Session, pointer: Input.PointerFrame, body: Rectangle) -> bool {
+    eligible := Model.swipe_selection_enabled && !Model.busy && !Model.CatalogView() && !Model.guest_active &&
+        !Model.app_locked && Model.editor == "" && Model.selected < 0 && HostWindow.WindowFocused() &&
+        (Model.view != "hidden" || Model.vault_unlocked)
+    hit := GalleryHit(pointer.x, pointer.y, body, swipe.active)
+    selected := hit >= 0 && Model.IsPicked(TextView(Model.photos[hit].id[:Model.photos[hit].id_size]))
+    decision := SelectionDrag.Update(*swipe, eligible, hit, selected,
+        pointer.x, pointer.y, pointer.pressed, pointer.down, pointer.released,
+        Clock.Milliseconds(), body.y, body.height, pointer.x >= body.x && pointer.x < body.x + body.width)
+    if decision.began {
+        swipe_epoch = Model.gallery_epoch; swipe_end = -1
+        swipe_selecting = Model.selecting
+        if !swipe_selecting { swipe_body_y = body.y }
+        if !Model.SaveSwipeSelection() { CancelSwipe(); return false }
+    }
+    if decision.claimed {
+        Input.TreePointerCancel(session); ScrollDevice.ScrollDeviceRelease()
+        Model.scroll += decision.scroll
+        maximum := cast(s32)(feed_height - body.height); if maximum < 0 { maximum = 0 }
+        if Model.scroll < 0 { Model.scroll = 0 }; if Model.scroll > maximum { Model.scroll = maximum }
+        hit = GalleryHit(pointer.x, pointer.y, body, true)
+        if hit >= 0 && hit != swipe_end && !decision.canceled {
+            if !Model.SwipeRange(swipe.anchor, hit, swipe.remove) { CancelSwipe(); return true }
+            swipe_end = hit
+        }
+    }
+    if decision.finished || decision.canceled {
+        if decision.claimed && !swipe_selecting && Model.selecting {
+            swipe_reflow = true; swipe_body_y = body.y
+        }
+        CancelSwipe()
+    }
+    return decision.claimed
+}
+
+
+AddItem :: (items: []ContextMenu.ContextMenuItem, n: *s32, id: s32, label: string, disabled: bool = false) {
+    items[n.*] = ContextMenu.ContextMenuItem.{.id = id, .label = label, .disabled = disabled}
+    n.* += 1
+}
+AddSep :: (items: []ContextMenu.ContextMenuItem, n: *s32) {
+    items[n.*] = ContextMenu.ContextMenuItem.{.separator = true}
+    n.* += 1
+}
+
+Now :: () -> s64 { return Clock.Milliseconds() }
+Zero18ContextMenuContextMenuItem :: () -> [18]ContextMenu.ContextMenuItem { value: [18]ContextMenu.ContextMenuItem; return value }
+Zero1025u8 :: () -> [1025]u8 { value: [1025]u8; return value }
+Zero256u8 :: () -> [256]u8 { value: [256]u8; return value }
+Zero513u8 :: () -> [513]u8 { value: [513]u8; return value }
+
+
+FormatDisplayDate :: (out: *Vec(u8), raw: string) {
+    // Turn "2026-11-26T20:51:26.992197+00:00" into clean "2026-11-26 · 20:51"
+    if raw.count >= 16 && (raw[10] == 84 || raw[10] == 32) {
+        BuilderPrint(out, "% · %", raw[:10], raw[11:16])
+    } else {
+        BuilderPrint(out, "%", raw)
+    }
+}
+
+IsIdleMessage :: (msg: string) -> bool {
+    return msg == "" || msg == "Local library · private node sync only"
+}
+
+FormatBytes :: (out: *Vec(u8), size: s64) {
+    if size >= 1073741824 {
+        BuilderPrint(out, "%.% GB", size / 1073741824, (size % 1073741824) * 10 / 1073741824)
+    } else if size >= 1048576 {
+        BuilderPrint(out, "%.% MB", size / 1048576, (size % 1048576) * 10 / 1048576)
+    } else if size >= 1024 {
+        BuilderPrint(out, "%.% KB", size / 1024, (size % 1024) * 10 / 1024)
+    } else {
+        BuilderPrint(out, "% B", size)
+    }
+}
+
+SliceText :: (bytes: []u8) -> string { return TextView(bytes) }

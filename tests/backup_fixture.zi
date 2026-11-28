@@ -43,8 +43,11 @@ Decode :: (text: string,out: *Vec(u8)) -> bool {
     count:=text.count
     while count>0 && text[count-1]==61 { count-=1 }
     if !Wire.PrepareOutput(out,(count/4+1)*3) { return false }
-    input:=Bytes(text[:count]); output:=Wire.OutputBytes(out); length: usize; end: *u8
-    if DecodeRaw(*output[0],cast(usize)output.count,ifx count>0 then *input[0] else null,cast(usize)count,null,*length,*end,7)!=0 { return false }
+    length: usize
+    {
+        input:=Bytes(text[:count]); output:=Wire.OutputBytes(out); end: *u8
+        if DecodeRaw(*output[0],cast(usize)output.count,ifx count>0 then *input[0] else null,cast(usize)count,null,*length,*end,7)!=0 { return false }
+    }
     return VecResize(<<out,cast(s64)length)
 }
 Erase :: (context: *void,bytes: []u8) { unused context; Native.Clear(bytes) }

@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory() as temporary:
     library.db.execute('UPDATE photos SET taken=1700000000'); library.db.commit()
     initial = [p['id'] for p in library.query()['photos']]
     all_ids = initial + [p['id'] for p in library.query(offset=60)['photos']]
-    with Image.open(library.original(library.photo(all_ids[-4]))) as frame:
+    with Image.open(library.original(library.photo(all_ids[-3]))) as frame:
         last_row_color = frame.convert('RGB').getpixel((150,100))
     calls = []; results = []
     original_process = service_module.process
@@ -118,8 +118,20 @@ with tempfile.TemporaryDirectory() as temporary:
             if not portable:
                 wait(lambda: state().get('selection_count') == expected, f'Selection should contain {expected} items')
 
+        def control(key, portable_position):
+            if portable:
+                return portable_position
+            def locate_control():
+                return next((item for item in state().get('controls', [])
+                             if item['control'] == str(key) and item['enabled']), None)
+            item = wait(locate_control, f'Control {key} did not become available')
+            return (int(item['x'] + item['width'] / 2), int(item['y'] + item['height'] / 2))
+
+        def select_mode():
+            click(*control(45, (1032, 28)))
+
         def favorite(expected):
-            before = len(calls); click(266,210)
+            before = len(calls); click(*control(61, (928, 28)))
             request = wait(lambda: next((q for q in calls[before:] if q.get('action') == 'favorite_set'),None), 'Selected favorites did not reach the service')
             assert set(request['ids']) == set(expected), ('Wrong reversible selection',len(request['ids']),len(expected))
             wait(lambda: set(r[0] for r in library.db.execute('SELECT id FROM photos WHERE favorite=1')) == set(expected), 'Batch favorites did not persist')
@@ -131,12 +143,13 @@ with tempfile.TemporaryDirectory() as temporary:
             wait(lambda: calls,'Initial gallery missing'); time.sleep(.8)
             if not portable:
                 first_y = next(q['y'] for q in state()['controls'] if q['control'] == '100')
+            # The 1180-pixel fixture fits three landscape tiles per row.
             # Start directly in the ordinary gallery, with no prior picks or
             # Select-mode click. Vertical and reverse drags keep the anchor
             # still until release; the bulk toolbar then preserves its position.
-            move(260,322); xdo('mousedown',1); time.sleep(.15)
-            move(260,550); count(5)
-            move(490,322); count(2)
+            move(375,322); xdo('mousedown',1); time.sleep(.15)
+            move(375,550); count(4)
+            move(690,322); count(2)
             xdo('mouseup',1); time.sleep(.3); count(2)
             if not portable:
                 controls = {q['control']: q for q in state()['controls']}
@@ -144,40 +157,40 @@ with tempfile.TemporaryDirectory() as temporary:
             favorite(initial[:2])
             library.db.execute('UPDATE photos SET favorite=0'); library.db.commit()
             # Select mode also permits an empty selection and a vertical start.
-            click(230,166); count(0)
-            move(260,410); xdo('mousedown',1); time.sleep(.15)
-            move(260,638); count(5)
-            xdo('mouseup',1); time.sleep(.25); favorite(initial[:5])
+            select_mode(); count(0)
+            move(375,200); xdo('mousedown',1); time.sleep(.15)
+            move(375,406); count(4)
+            xdo('mouseup',1); time.sleep(.25); favorite(initial[:4])
             library.db.execute('UPDATE photos SET favorite=0'); library.db.commit()
             # A click still selects one item; horizontal activation adds a
             # range, and reversing restores the range's original selection.
-            click(230,166); click(260,410); count(1)
-            move(490,410); xdo('mousedown',1); time.sleep(.15)
-            move(740,410); count(3)
+            select_mode(); click(375,200); count(1)
+            move(690,200); xdo('mousedown',1); time.sleep(.15)
+            move(1000,200); count(3)
             suffix = 'hosted' if hosted else ('portable' if portable else 'native')
             subprocess.run(['import','-window',window,str(output/('swipe-'+suffix+'.png'))],check=True,timeout=5)
-            move(490,410); count(2); xdo('mouseup',1); time.sleep(.25)
+            move(690,200); count(2); xdo('mouseup',1); time.sleep(.25)
             favorite(initial[:2])
             # Removing a range is reversible too, retaining older picks.
             library.db.execute('UPDATE photos SET favorite=0'); library.db.commit()
-            click(230,166); click(343,166); count(60)
-            move(260,410); xdo('mousedown',1); time.sleep(.15)
-            move(740,410); count(57); move(490,410); count(58)
+            select_mode(); click(*control(46, (230, 28))); count(60)
+            move(375,200); xdo('mousedown',1); time.sleep(.15)
+            move(1000,200); count(57); move(690,200); count(58)
             xdo('mouseup',1); time.sleep(.25); favorite(initial[2:])
             # Losing focus while pressed cancels the gesture. Returning and
             # moving the still-held pointer cannot extend the last range.
             library.db.execute('UPDATE photos SET favorite=0'); library.db.commit()
-            click(230,166); click(260,410); count(1)
-            move(490,410); xdo('mousedown',1); time.sleep(.15); move(740,410); count(3)
+            select_mode(); click(375,200); count(1)
+            move(690,200); xdo('mousedown',1); time.sleep(.15); move(1000,200); count(3)
             x.XSetInputFocus(connection,secondary,1,0); x.XFlush(connection); time.sleep(.3)
             move(990,650); xdo('windowfocus',window); time.sleep(.3)
             xdo('mouseup',1); time.sleep(.25); count(3); favorite(initial[:3])
             # Edge scrolling loads the next page and keeps the original anchor
             # across append responses, without lifting the held pointer.
             library.db.execute('UPDATE photos SET favorite=0'); library.db.commit()
-            click(230,166); click(260,410); count(1)
-            move(490,410); xdo('mousedown',1); time.sleep(.15); move(740,410)
-            move(740,831)
+            select_mode(); click(375,200); count(1)
+            move(690,200); xdo('mousedown',1); time.sleep(.15); move(1000,200)
+            move(1000,831)
             wait(lambda: any(q.get('offset') == 60 for q in calls), 'Swipe edge scroll never loaded the next gallery page')
             def at_last_row():
                 # Observe the rendered end of the gallery instead of assuming
@@ -185,30 +198,30 @@ with tempfile.TemporaryDirectory() as temporary:
                 path = output/('swipe-end-'+suffix+'.png')
                 subprocess.run(['import','-window',window,str(path)],check=True,timeout=5)
                 with Image.open(path) as frame:
-                    pixel = frame.convert('RGB').getpixel((260,760))
+                    pixel = frame.convert('RGB').getpixel((375,760))
                     return max(abs(a-b) for a,b in zip(pixel,last_row_color)) <= 3
             wait(at_last_row,'Swipe did not scroll into the final appended row',timeout=35)
             time.sleep(.3); xdo('mouseup',1); time.sleep(.3)
-            before = len(calls); click(266,210)
+            before = len(calls); click(*control(61, (928, 28)))
             request = wait(lambda: next((q for q in calls[before:] if q.get('action') == 'favorite_set'),None), 'Paged swipe selection did not persist')
             assert len(request['ids']) > 60, ('Swipe did not continue into appended page',len(request['ids']))
             assert set(initial).issubset(request['ids'])
             assert not any(q.get('action') == 'open' for q in calls), 'A claimed swipe opened a photo'
             # The switch uses the ordinary protected library route, persists
             # locally and leaves a disabled drag to normal gallery handling.
-            click(65,378); click(300,682)
+            click(*control(16, (95, 777))); click(*control(651, (365, 567)))
             wait(lambda: library.setting('swipe_selection_enabled',True) is False,'Swipe preference was not saved')
             reopened = Library(library.root)
             assert reopened.setting('swipe_selection_enabled',True) is False
             reopened.db.close()
-            click(65,90); click(230,166); click(260,410); count(1)
-            move(490,410); xdo('mousedown',1); time.sleep(.15); move(740,410)
+            click(*control(10, (95, 86))); select_mode(); click(375,200); count(1)
+            move(690,200); xdo('mousedown',1); time.sleep(.15); move(1000,200)
             xdo('mouseup',1); time.sleep(.3); count(1)
-            click(65,378); click(300,682)
+            click(*control(16, (95, 777))); click(*control(651, (365, 567)))
             wait(lambda: library.setting('swipe_selection_enabled',False) is True,'Swipe preference did not re-enable')
-            click(65,90)
-            move(260,322); xdo('mousedown',1); time.sleep(.15)
-            move(265,327); xdo('mouseup',1)
+            click(*control(10, (95, 86)))
+            move(375,322); xdo('mousedown',1); time.sleep(.15)
+            move(380,327); xdo('mouseup',1)
             wait(lambda: any(q.get('action') == 'open' for q in calls), 'A click with small pointer motion did not open a photo')
             assert sum(q.get('action') == 'open' for q in calls) == 1, 'A drag opened an extra photo'
             assert all(path.read_bytes() == value for path,value in originals.items())

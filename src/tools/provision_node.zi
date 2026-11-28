@@ -43,13 +43,17 @@ ReadPrivate :: (path: string,out: *Vec(u8),limit: s64) -> bool {
     if !input.valid { return false }; defer { unused Files.CloseFile(input) }
     size:=Files.FileSize(input)
     if size<0 || size>limit || !Wire.PrepareOutput(out,size) { return false }
-    buffer:=Wire.OutputBytes(out); at: s64
-    while at<size {
-        count:=Files.ReadAt(input,buffer[at:],at)
-        if count<=0 { Wire.ClearOutput(out); return false }; at+=count
+    at: s64
+    {
+        buffer:=Wire.OutputBytes(out)
+        while at<size {
+            count:=Files.ReadAt(input,buffer[at:],at)
+            if count<=0 { break }
+            at+=count
+        }
     }
     extra: [1]u8
-    if Files.ReadAt(input,extra[:],size)!=0 || !UTF8.Valid(View(out)) { Wire.ClearOutput(out); return false }
+    if at!=size || Files.ReadAt(input,extra[:],size)!=0 || !UTF8.Valid(View(out)) { Wire.ClearOutput(out); return false }
     return true
 }
 // One POSIX shell word, parsed as data. Quotes/backslashes work, variables and
@@ -88,12 +92,8 @@ Word :: (text: string,out: *Vec(u8)) -> bool {
     }
     return true
 }
-Credentials :: (environment: string,port: u16,out: *Vec(u8)) -> string {
-    Wire.ClearOutput(out)
-    file: Vec(u8); parsed: Vec(u8)
-    defer { Wire.ClearOutput(*file); Wire.ClearOutput(*parsed) }
-    if environment=="" || !ReadPrivate(environment,*file,65536) { return "Local node operator authorization is unavailable" }
-    text:=View(*file)
+EnvironmentToken :: (text: string,port: u16,out: *Vec(u8)) -> string {
+    parsed: Vec(u8); defer { Wire.ClearOutput(*parsed) }
     // Existing local environment files retain their names and legacy keys.
     // A present Mesh key wins for that setting, including an empty value.
     meshToken: bool; meshBase: bool; meshAddress: bool
@@ -130,29 +130,38 @@ Credentials :: (environment: string,port: u16,out: *Vec(u8)) -> string {
             }
         }
     }
-    if out.count==0 {
-        // A named environment chooses its own sibling fallback. An override
-        // must never silently borrow credentials from another node's home dir.
-        fallback:=Tree.JoinPath(Tree.PathParent(environment),"admin-token")
-        descriptor:=cast(*TextDescriptor)*fallback
-        defer { Release(cast(*void)descriptor.data) }
-        if !ReadPrivate(fallback,*parsed,8192) { return "Local node operator authorization is unavailable" }
-        token:=Trim(View(*parsed))
-        // strip() also removes the normal final newline in a token file.
-        end:=token.count
-        while end>0 && (token[end-1]==10 || Whitespace(token[end-1])) { end-=1 }
-        first: s64
-        while first<end && (token[first]==10 || Whitespace(token[first])) { first+=1 }
-        token=token[first:end]
-        if token.count<1 || token.count>=8192 || !Wire.PrepareOutput(out,token.count) { return "Local node operator authorization is unavailable" }
-        target:=Wire.OutputBytes(out)
-        for index: 0..token.count-1 {
-            if token[index]<32 || token[index]>126 { Wire.ClearOutput(out); return "Malformed local node operator authorization" }
-            target[index]=token[index]
-        }
-    }
-    if out.count==0 { return "Local node operator authorization is unavailable" }
     return ""
+}
+
+CopyFallbackToken :: (text: string,out: *Vec(u8)) -> string {
+    token:=Trim(text)
+    // Strip the normal final newline in a token file.
+    end:=token.count
+    while end>0 && (token[end-1]==10 || Whitespace(token[end-1])) { end-=1 }
+    first: s64
+    while first<end && (token[first]==10 || Whitespace(token[first])) { first+=1 }
+    token=token[first:end]
+    for byte: token {
+        if byte<32 || byte>126 { return "Malformed local node operator authorization" }
+    }
+    if token.count<1 || token.count>=8192 || !Wire.PrepareOutput(out,token.count) { return "Local node operator authorization is unavailable" }
+    target:=Wire.OutputBytes(out)
+    for index: 0..token.count-1 { target[index]=token[index] }
+    return ""
+}
+
+Credentials :: (environment: string,port: u16,out: *Vec(u8)) -> string {
+    Wire.ClearOutput(out)
+    file: Vec(u8); defer { Wire.ClearOutput(*file) }
+    if environment=="" || !ReadPrivate(environment,*file,65536) { return "Local node operator authorization is unavailable" }
+    error:=EnvironmentToken(View(*file),port,out)
+    if error!="" || out.count>0 { return error }
+    // A named environment chooses its own sibling token file.
+    fallback:=Tree.JoinPath(Tree.PathParent(environment),"admin-token")
+    descriptor:=cast(*TextDescriptor)*fallback
+    defer { Release(cast(*void)descriptor.data) }
+    if !ReadPrivate(fallback,*file,8192) { return "Local node operator authorization is unavailable" }
+    return CopyFallbackToken(View(*file),out)
 }
 Document :: (json: string,names: []string,positions: []s32) -> bool {
     if json.count<2 || !UTF8.Valid(json) { return false }
@@ -177,7 +186,8 @@ Request :: (port: u16,path: string,method: u8,token: []u8) -> Frames.SyncRespons
     response,error:=Transport.HttpRequest(frame)
     return response,error
 }
-App :: (json: string) -> string {
+App :: (body: []u8) -> string {
+    json:=TextFromBytes(body)
     names: [2]string=.{"app_id","status"}; positions: [2]s32
     if !Document(json,names[:],positions[:]) { return "Invalid Photos app registration response" }
     id: [33]u8; status: [33]u8
@@ -185,6 +195,26 @@ App :: (json: string) -> string {
     if idCount!=6 || TextFromBytes(id[:idCount])!="photos" || statusCount<1 { return "Invalid Photos app registration response" }
     if TextFromBytes(status[:statusCount])!="active" { return "Existing Photos registration is inactive; refusing to overwrite" }
     return ""
+}
+
+NodeIdentity :: (body: []u8) -> [65]u8,string {
+    json:=TextFromBytes(body); names: [1]string=.{"node_id"}; positions: [1]s32
+    identity: [65]u8
+    invalid:="Malformed local node identity or replication policy"
+    if !Document(json,names[:],positions[:]) || ReadStringText(json,positions[0],identity[:])!=64 { return identity,invalid }
+    digits:="0123456789abcdef"; pin: [32]u8
+    for index: 0..31 {
+        high: s32=-1; low: s32=-1
+        for nibble: 0..15 {
+            if identity[index*2]==digits[nibble] { high=cast(s32)nibble }
+            if identity[index*2+1]==digits[nibble] { low=cast(s32)nibble }
+        }
+        if high<0 || low<0 { return identity,invalid }
+        pin[index]=cast(u8)(high*16+low)
+    }
+    policy:=Policy.Check(json,pin[:])
+    if policy==7 { return identity,"Outward Photos replication must be disabled before registration" }
+    return identity,ifx policy==0 then "" else invalid
 }
 
 #scope_export
@@ -213,22 +243,8 @@ Provision :: (origin: string,environment: string,result: *Result = null) -> bool
     node,nodeError:=Request(port,"/api/v1/node")
     defer { Transport.ClearResponse(*node) }
     if nodeError!="" { return false,nodeError }
-    json:=TextFromBytes(node.body); names: [1]string=.{"node_id"}; positions: [1]s32
-    identity: [65]u8; pin: [32]u8
-    if !Document(json,names[:],positions[:]) || ReadStringText(json,positions[0],identity[:])!=64 { return false,"Malformed local node identity or replication policy" }
-    digits:="0123456789abcdef"
-    for index: 0..31 {
-        high: s32=-1; low: s32=-1
-        for nibble: 0..15 {
-            if identity[index*2]==digits[nibble] { high=cast(s32)nibble }
-            if identity[index*2+1]==digits[nibble] { low=cast(s32)nibble }
-        }
-        if high<0 || low<0 { return false,"Malformed local node identity or replication policy" }
-        pin[index]=cast(u8)(high*16+low)
-    }
-    policy:=Policy.Check(json,pin[:])
-    if policy==7 { return false,"Outward Photos replication must be disabled before registration" }
-    if policy!=0 { return false,"Malformed local node identity or replication policy" }
+    identity,policyError:=NodeIdentity(node.body)
+    if policyError!="" { return false,policyError }
     app,appError:=Request(port,"/api/v1/apps/photos")
     defer { Transport.ClearResponse(*app) }
     if app.status==404 && app.code==0 {
@@ -238,11 +254,11 @@ Provision :: (origin: string,environment: string,result: *Result = null) -> bool
         created,createError:=Request(port,"/api/v1/apps",2,Wire.OutputBytes(*token))
         defer { Transport.ClearResponse(*created) }
         if createError!="" { return false,createError }
-        validationError:=App(TextFromBytes(created.body))
+        validationError:=App(created.body)
         if validationError!="" { return false,validationError }
     } else {
         if appError!="" { return false,appError }
-        validationError:=App(TextFromBytes(app.body))
+        validationError:=App(app.body)
         if validationError!="" { return false,validationError }
     }
     if result!=null { for index: 0..63 { result.node_id[index]=identity[index] } }

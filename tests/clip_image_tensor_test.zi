@@ -14,7 +14,8 @@ Copy :: (target: *void, source: *void, size: usize) -> *void #foreign c "memcpy"
 Compare :: (name: string) -> bool {
     source: Vec(u8); BuilderPrint(*source,"tests/fixtures/clip-image/%",name)
     path := BuilderFinish(source); defer { Auth.ReleaseOwned(path,false) }
-    target: Vec(u8); BuilderPrint(*target,"%.f32.zlib",path)
+    target: Vec(u8)
+    if !BuilderAppend(target,path) || !BuilderAppend(target,".f32.zlib") { Auth.WipeOwned(*target); return false }
     golden_path := BuilderFinish(target); defer { Auth.ReleaseOwned(golden_path,false) }
     packed: Vec(u8); expected: Vec(u8); actual: Vec(u8)
     if !Files.ReadFileInto(golden_path,*packed) || !Zlib.ZlibDecompress(VecSlice(packed,0,packed.count),*expected,602112,47) ||

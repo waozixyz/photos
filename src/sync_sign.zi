@@ -84,8 +84,8 @@ Login :: (public_key: []u8, private_key: []u8, client_id: string, challenge: str
     client.identity.signing_context = cast(*void)*account
     client.signer = Keys.SignAccountMessage
     client.digest = Digest
-    return Auth.PrepareLogin(client.identity, challenge, Digest, Keys.SignAccountMessage, body, signature) ==
-        cast(Auth.AuthResult)Auth.AuthResult.AUTH_OK
+    return Auth.PrepareLogin(client.identity, challenge, Digest, Keys.SignAccountMessage,
+        body, signature, .SignedProtocolDaochi) == cast(Auth.AuthResult)Auth.AuthResult.AUTH_OK
 }
 
 // Account-signed POST /api/v1/account/devices body for this device seed.
@@ -111,8 +111,8 @@ Registration :: (public_key: []u8, private_key: []u8, seed: []u8, client_id: str
     client.identity.signing_context = cast(*void)*account
     client.signer = Keys.SignAccountMessage
     client.digest = Digest
-    return Protocol.PrepareDeviceRegistration(client, *session, device, now, null, Nonce, body) ==
-        cast(Auth.AuthResult)Auth.AuthResult.AUTH_OK
+    return Protocol.PrepareDeviceRegistration(client, *session, device, now, null, Nonce,
+        body, .SignedProtocolDaochi) == cast(Auth.AuthResult)Auth.AuthResult.AUTH_OK
 }
 
 // X-Daochi-Tx for one request: method 1 GET, 2 POST, 3 PUT, 4 HEAD, 5 DELETE.
@@ -145,6 +145,6 @@ Header :: (public_key: []u8, private_key: []u8, seed: []u8, method: u8, path: st
     client.identity.signing_context = cast(*void)*account; client.signer = Keys.SignAccountMessage
     device: Protocol.Device
     device.key_id = transaction.device_key_id; device.signing_context = cast(*void)*seed[0]; device.signer = SignDevice
-    return Protocol.SignTransactionHeader(client, device, transaction, methods[method-1], path, output) ==
-        cast(Auth.AuthResult)Auth.AuthResult.AUTH_OK
+    return Protocol.SignTransactionHeader(client, device, transaction, methods[method-1], path,
+        output, .SignedProtocolDaochi) == cast(Auth.AuthResult)Auth.AuthResult.AUTH_OK
 }

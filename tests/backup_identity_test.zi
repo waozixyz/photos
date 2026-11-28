@@ -25,9 +25,11 @@ JSONText :: (identity: *Identity.Identity,change: s32,out: *Vec(u8)) -> bool {
 Seal :: (text: string,password: string,out: *Vec(u8)) -> bool {
     sealed: Vec(u8); defer { Wire.ClearOutput(*sealed) }
     if !Recovery.RecoveryCrypt(Fixture.Bytes(password),Fixture.Bytes(text),true,*sealed) || !Wire.PrepareOutput(out,sealed.count+16) { return false }
-    bytes:=Wire.OutputBytes(out); source:=Wire.OutputBytes(*sealed)
-    for index: 0..15 { bytes[index]=Magic[index] }
-    for index: 0..source.count-1 { bytes[index+16]=source[index] }
+    {
+        bytes:=Wire.OutputBytes(out); source:=Wire.OutputBytes(*sealed)
+        for index: 0..15 { bytes[index]=Magic[index] }
+        for index: 0..source.count-1 { bytes[index+16]=source[index] }
+    }
     return true
 }
 Refused :: (file: []u8,password: string) -> bool {

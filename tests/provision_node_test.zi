@@ -111,11 +111,11 @@ Run :: (root: string) -> s32 {
         tokenText:=TextFromBytes(Wire.OutputBytes(*token))
         BuilderPrint(*content,"MESH_ADMIN_TOKEN='%'\n",tokenText)
         if !Files.WriteEntireFile(environment,TextFromBytes(Wire.OutputBytes(*content))) { return 18 }
-        Base(*plan,404,"missing")
+        boundaryPlan: Plan; Base(*boundaryPlan,404,"missing")
         if length<8192 {
-            plan.count=3; plan.items[2]=Fixture.StepFor("POST","/api/v1/apps",201,Active); plan.items[2].admin=tokenText
+            boundaryPlan.count=3; boundaryPlan.items[2]=Fixture.StepFor("POST","/api/v1/apps",201,Active); boundaryPlan.items[2].admin=tokenText
         }
-        success,error,finished=Call(*plan,environment,*result)
+        success,error,finished=Call(*boundaryPlan,environment,*result)
         if !finished || (length<8192 && !success) { print("Credential boundary failed: % bytes, %\n",length,error) }
         if !Kit.Expect(finished && (ifx length<8192 then success && error=="" else !success && error=="Malformed local node operator authorization"),"long token and exact 8191-byte header bound") { return 19 }
     }

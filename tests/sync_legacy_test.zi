@@ -165,19 +165,21 @@ Run :: (client: *Client.SyncClient,config: *Types.Config,public: []u8,legacyPubl
     config.retire_legacy_chunks=true
     // First fail preview authentication. The old node is closed: a delete
     // attempt would fail, and the shared verification error must be retained.
-    ownerSteps: Plan; LoginPlan(*ownerSteps,public,"owner")
-    Push(*ownerSteps,Fixture.StepFor("GET",Fixture.Build("/api/v1/blobs/entity/",originalHash),200,Text(*sealedOriginal),true,"owner"))
     sealedPreview[sealedPreview.count-1]^=1
-    Push(*ownerSteps,Fixture.StepFor("GET",Fixture.Build("/api/v1/blobs/entity/",previewHash),200,Text(*sealedPreview),true,"owner"))
-    ownerServer:=Fixture.Start(ownerSteps.items[:ownerSteps.count],public,seed); Fixture.UseServer(client,ownerServer)
-    count,error=Legacy.Retire(client,config)
-    sealedPreview[sealedPreview.count-1]^=1
-    if !Kit.Expect(count==0 && error=="Encrypted original failed its integrity check" && Fixture.Finish(ownerServer) && Integer(lib,"SELECT count(*) FROM photos WHERE name='Retire' AND json_type(manifest,'$.chunks')='array'")==1,"failed fresh preview verification keeps earlier chunks/manifest") { return 20 }
-    for attempt: 0..2 {
-        ownerSteps.count=0
+    {
+        ownerSteps: Plan; LoginPlan(*ownerSteps,public,"owner")
         Push(*ownerSteps,Fixture.StepFor("GET",Fixture.Build("/api/v1/blobs/entity/",originalHash),200,Text(*sealedOriginal),true,"owner"))
         Push(*ownerSteps,Fixture.StepFor("GET",Fixture.Build("/api/v1/blobs/entity/",previewHash),200,Text(*sealedPreview),true,"owner"))
-        ownerServer=Fixture.Start(ownerSteps.items[:ownerSteps.count],public,seed); Fixture.UseServer(client,ownerServer)
+        ownerServer:=Fixture.Start(ownerSteps.items[:ownerSteps.count],public,seed); Fixture.UseServer(client,ownerServer)
+        count,error=Legacy.Retire(client,config)
+        if !Kit.Expect(count==0 && error=="Encrypted original failed its integrity check" && Fixture.Finish(ownerServer) && Integer(lib,"SELECT count(*) FROM photos WHERE name='Retire' AND json_type(manifest,'$.chunks')='array'")==1,"failed fresh preview verification keeps earlier chunks/manifest") { return 20 }
+    }
+    sealedPreview[sealedPreview.count-1]^=1
+    for attempt: 0..2 {
+        ownerSteps: Plan
+        Push(*ownerSteps,Fixture.StepFor("GET",Fixture.Build("/api/v1/blobs/entity/",originalHash),200,Text(*sealedOriginal),true,"owner"))
+        Push(*ownerSteps,Fixture.StepFor("GET",Fixture.Build("/api/v1/blobs/entity/",previewHash),200,Text(*sealedPreview),true,"owner"))
+        ownerServer:=Fixture.Start(ownerSteps.items[:ownerSteps.count],public,seed); Fixture.UseServer(client,ownerServer)
         oldSteps: [1]Fixture.Step; oldSteps[0]=Fixture.StepFor("DELETE","/api/v1/blobs/photos/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",ifx attempt==0 then 500 else 204,"",true,"legacy")
         change: DuringDelete; change.database=Kit.Join(lib.root,"library.sqlite"); change.change_manifest=attempt==1
         oldSteps[0].before_reply=SaveDuringDelete; oldSteps[0].context=cast(*void)*change
@@ -195,12 +197,15 @@ Run :: (client: *Client.SyncClient,config: *Types.Config,public: []u8,legacyPubl
     BuilderPrint(*oldAAD,"{\"account_id\":\"%\",\"app_id\":\"photos\",\"id\":\"%\",\"part\":\"chunk:0\",\"schema\":\"photos.media.v1\"}",TextUntilNul(client.legacy.account_id[:]),contentId)
     if !Wire.SyncSeal(client.key[:],Tx.Bytes(original),Wire.OutputBytes(*oldAAD),true,*oldBlob) || !Entity.EntitySealChunk(client.owner.private_key[:],"photos",contentId,0,Tx.Bytes(original),*newBlob) { return 23 }
     oldHash:=Fixture.Hash(Wire.OutputBytes(*oldBlob)); newHash:=Fixture.Hash(Wire.OutputBytes(*newBlob))
-    oldSteps: [1]Fixture.Step; oldSteps[0]=Fixture.StepFor("GET",Fixture.Build("/api/v1/blobs/photos/",oldHash),200,Text(*oldBlob),true,"legacy")
-    oldServer:=Fixture.Start(oldSteps[:],legacyPublic,seed); Fixture.UseServer(client,oldServer,true)
-    ownerSteps.count=0
+    oldServer: Fixture.Server
+    {
+        oldSteps: [1]Fixture.Step; oldSteps[0]=Fixture.StepFor("GET",Fixture.Build("/api/v1/blobs/photos/",oldHash),200,Text(*oldBlob),true,"legacy")
+        oldServer=Fixture.Start(oldSteps[:],legacyPublic,seed); Fixture.UseServer(client,oldServer,true)
+    }
+    ownerSteps: Plan
     Push(*ownerSteps,Fixture.StepFor("HEAD",Fixture.Build("/api/v1/blobs/entity/",newHash),404,"",true,"owner"))
     put:=Fixture.StepFor("PUT",Fixture.Build("/api/v1/blobs/entity/",newHash),201,"",true,"owner"); put.body_hash=newHash; Push(*ownerSteps,put)
-    ownerServer=Fixture.Start(ownerSteps.items[:ownerSteps.count],public,seed); Fixture.UseServer(client,ownerServer)
+    ownerServer:=Fixture.Start(ownerSteps.items[:ownerSteps.count],public,seed); Fixture.UseServer(client,ownerServer)
     sourceState: Legacy.LegacyBlockSource; defer { Legacy.LegacyBlocksClose(*sourceState) }
     oldManifest: Vec(u8); BuilderPrint(*oldManifest,"{\"chunks\":[\"%\"]}",oldHash)
     source,sourceError:=Legacy.LegacyBlocks(client,contentId,Text(*oldManifest),*sourceState)

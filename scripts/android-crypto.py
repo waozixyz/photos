@@ -56,7 +56,7 @@ def main():
             subprocess.run([str(source / "configure"), "--host=" + host, "--prefix=" + str(install),
                             "--disable-shared", "--enable-static", "--disable-pie", "--disable-dependency-tracking"],
                            cwd=build, env=env, check=True)
-            subprocess.run(["make", "-j2"], cwd=build, env=env, check=True)
+            subprocess.run(["make"], cwd=build, env=env, check=True)
             subprocess.run(["make", "install"], cwd=build, env=env, check=True)
             if not archive.is_file():
                 raise RuntimeError("Android encryption archive was not produced")

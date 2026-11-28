@@ -2,7 +2,6 @@
 // from the local Ziran query engine. No tile or geocoding service is used.
 #import "kryon/session"
 #import "kryon/geometry"
-Image :: #import "kryon/image";
 Input :: #import "kryon/tree_input";
 #import "std/json_scan"
 #import "std/text"
@@ -74,7 +73,7 @@ MarkerPoint :: (index: s32, picture: Rectangle) -> Vector2 {
     return .{picture.x + cast(float32)(marker.longitude - bounds[0]) / cast(float32)(bounds[2] - bounds[0]) * picture.width,
              picture.y + cast(float32)(bounds[3] - marker.latitude) / cast(float32)(bounds[3] - bounds[1]) * picture.height}
 }
-Draw :: (session: Session, picture: Rectangle, enabled: bool) -> bool {
+UpdatePointer :: (session: Session, picture: Rectangle, enabled: bool) -> bool {
     changed: bool
     pointer := Input.PointerSample(session)
     if enabled {
@@ -99,10 +98,13 @@ Draw :: (session: Session, picture: Rectangle, enabled: bool) -> bool {
         if dragging && pointer.released && dragged { changed = true }
     }
     if pointer.released || !pointer.down || !enabled { dragging = false }
-    image: Image.Props; image.key = 6200000; image.asset_path = TextUntilNul(image_path[:]); image.alt_text = "Offline world map of photo locations"; image.bounds = picture; image.fit = Image.ImageFit.ImageFitStretch
-    image.source = .{cast(float32)(bounds[0] + 180000000) / 360000000.0 * 4096.0,
+    return changed
+}
+
+AssetPath :: () -> string { return TextUntilNul(image_path[:]) }
+SourceBounds :: () -> Rectangle {
+    return .{cast(float32)(bounds[0] + 180000000) / 360000000.0 * 4096.0,
                      cast(float32)(90000000 - bounds[3]) / 180000000.0 * 2048.0,
                      cast(float32)(bounds[2] - bounds[0]) / 360000000.0 * 4096.0,
                      cast(float32)(bounds[3] - bounds[1]) / 180000000.0 * 2048.0}
-    Image.Draw(session, image); return changed
 }

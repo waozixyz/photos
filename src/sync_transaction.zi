@@ -43,6 +43,10 @@ main :: () -> s32 {
     if Read(0,*extra,1)!=0 { return 2 }
     header: Vec(u8); defer { Wire.ClearOutput(*header) }
     if !BuildTransaction(public_key[:],private_key[:],seed[:],frame[1],TextFromBytes(path[:count]),digest[:],cast(s64)expires,*header) { return 2 }
-    bytes:=VecSlice(header,0,header.count)
-    return ifx Wire.SendAll(*bytes[0],header.count) then 0 else 2
+    sent: bool
+    {
+        bytes:=VecSlice(header,0,header.count)
+        sent = Wire.SendAll(*bytes[0],header.count)
+    }
+    return ifx sent then 0 else 2
 }

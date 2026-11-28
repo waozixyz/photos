@@ -122,6 +122,10 @@ Start :: (steps: []Step, public: []u8, seed: []u8) -> Server {
                 if byte<48 || byte>57 { Exit(15) }; length=length*10+cast(s64)byte-48
                 if length>Client.ChunkBytes()+16 { Exit(15) }
             }
+            if Header(text,"\r\nExpect: ")=="100-continue" {
+                interim:="HTTP/1.1 100 Continue\r\n\r\n"
+                if Socket.SocketSendAll(socket,Tx.Bytes(interim),1000)!=interim.count { Exit(25) }
+            }
             state: [256]u8
             if !Native.DigestStart(state[:]) { Exit(16) }
             received:=count-end-4
@@ -204,6 +208,17 @@ WriteSink :: (context: *void,index: s64,plain: []u8) -> bool {
     sink.calls+=1
     for byte: plain { VecPush(sink.output,byte) }; return true
 }
+CheckWrongChunk :: (client: *Client.SyncClient, sealed: *Vec(u8), public: []u8, seed: []u8) -> bool {
+    hash:=Hash(Wire.OutputBytes(sealed))
+    steps: [1]Step; steps[0]=StepFor("GET",Build("/api/v1/blobs/entity/",hash),200,TextFromBytes(Wire.OutputBytes(sealed)),true,"third")
+    server:=Start(steps[:],public,seed); UseServer(client,server)
+    blobs: [1]Client.Blob
+    for i: 0..63 { blobs[0].address[i]=hash[i] }; blobs[0].size=sealed.count
+    size,error:=Client.GetContent(client,Pin,blobs[:])
+    finished:=Finish(server)
+    return Kit.Expect(size==0 && error=="Original download failed integrity verification" && finished,"final hash required after valid chunk authentication")
+}
+
 Run :: (root: string,public: []u8,private: []u8,seed: []u8) -> s32 {
     libraryRoot:=Kit.Library(Kit.Join(root,"library"))
     library,error:=Store.Open(libraryRoot)
@@ -268,8 +283,12 @@ Run :: (root: string,public: []u8,private: []u8,seed: []u8) -> s32 {
         if !Kit.Expect(valid && Finish(server),"redirect/forbidden/server error returned without auth retry") { return 21 }
     }
 
-    // Stream irregular blocks, then retry via HEAD without another PUT.
-    source: Source; source.count=2; source.blocks[0]="first\0photo"; source.blocks[1]="second photo"
+    // Stream a full first chunk and short tail, then retry without another PUT.
+    first: Vec(u8)
+    if !VecResize(first,Client.ChunkBytes()) { return 11 }
+    pattern:="first\0photo"
+    for i: 0..first.count-1 { first[i]=pattern[i%pattern.count] }
+    source: Source; source.count=2; source.blocks[0]=TextFromBytes(Wire.OutputBytes(*first)); source.blocks[1]="second photo"
     whole:=Build(source.blocks[0],source.blocks[1]); digest:=Hash(Tx.Bytes(whole))
     sealed: [2]Vec(u8); metadata: [2]Client.Blob
     defer { Wire.ClearOutput(*sealed[0]); Wire.ClearOutput(*sealed[1]) }
@@ -290,7 +309,9 @@ Run :: (root: string,public: []u8,private: []u8,seed: []u8) -> s32 {
         if !Kit.Expect(nullView.count==0 && emptyView.count==0,"null/empty metadata borrows") { return 26 }
     }
     size,putError:=Client.PutContent(client,digest,input,*blobs)
-    if !Kit.Expect(putError=="" && size==whole.count && blobs.items.count==2 && source.calls==3 && Finish(server),"streamed chunk upload with bounded source and exact encrypted hashes") { return 12 }
+    complete:=Finish(server)
+    if putError!="" { print("streamed chunk upload error: %\n",putError) }
+    if !Kit.Expect(putError=="" && size==whole.count && blobs.items.count==2 && source.calls==3 && complete,"streamed chunk upload with bounded source and exact encrypted hashes") { return 12 }
     {
         view:=Client.BlobSlice(*blobs); first:=Client.BlobAt(*blobs,0); outside:=Client.BlobAt(*blobs,2)
         if !Kit.Expect(view.count==2 && view[0].size==sealed[0].count && TextUntilNul(first.address[:])==TextUntilNul(view[0].address[:]) && outside.size==0,"nonempty borrowed metadata and bounded access") { return 27 }
@@ -335,16 +356,9 @@ Run :: (root: string,public: []u8,private: []u8,seed: []u8) -> s32 {
     }
     // Authenticated chunks may still name the wrong whole content. Seal them
     // for that name to prove the final digest is checked after AEAD succeeds.
-    wrong:=Pin; wrongSealed: Vec(u8)
-    if !Entity.EntitySealChunk(private,"photos",wrong,0,Tx.Bytes(source.blocks[0]),*wrongSealed) { return 23 }
-    wrongBlob: Client.Blob; wrongHash:=Hash(Wire.OutputBytes(*wrongSealed))
-    for i: 0..63 { wrongBlob.address[i]=wrongHash[i] }; wrongBlob.size=wrongSealed.count
-    wrongStep: [1]Step; wrongStep[0]=StepFor("GET",Build("/api/v1/blobs/entity/",wrongHash),200,TextFromBytes(Wire.OutputBytes(*wrongSealed)),true,"third")
-    server=Start(wrongStep[:],public,seed); UseServer(client,server)
-    wrongList: [1]Client.Blob; wrongList[0]=wrongBlob
-    size,getError=Client.GetContent(client,wrong,wrongList[:])
-    Wire.ClearOutput(*wrongSealed)
-    if !Kit.Expect(size==0 && getError=="Original download failed integrity verification" && Finish(server),"final hash required after valid chunk authentication") { return 24 }
+    wrongSealed: Vec(u8); defer { Wire.ClearOutput(*wrongSealed) }
+    if !Entity.EntitySealChunk(private,"photos",Pin,0,Tx.Bytes(source.blocks[0]),*wrongSealed) { return 23 }
+    if !CheckWrongChunk(client,*wrongSealed,public,seed) { return 24 }
     saved:=blobs.items[0]
     source.fail=1
     size,putError=Client.PutContent(client,digest,input,*blobs)
@@ -446,6 +460,13 @@ Authentication :: (root: string,public: []u8,private: []u8,seed: []u8) -> s32 {
     if !Kit.Expect(Client.ClientLogin(client)=="" && client.tokens[0].count>0 && Finish(server),"login retry recovers after authentication failures") { return 64 }
     return 0
 }
+StartLegacyBlob :: (path: string, blob: *Vec(u8), public: []u8, seed: []u8, login: bool = false) -> Server {
+    steps: Vec(Step)
+    if login { LoginSteps(*steps,public,"legacy") }
+    VecPush(steps,StepFor("GET",path,200,TextFromBytes(Wire.OutputBytes(blob)),true,"legacy"))
+    return Start(VecSlice(steps,0,steps.count),public,seed)
+}
+
 Legacy :: (root: string,public: []u8,private: []u8,seed: []u8) -> s32 {
     keys: Keys.AccountKeys
     defer { Keys.SecureWipe(cast(*u8)*keys,size_of(Keys.AccountKeys)) }
@@ -472,9 +493,7 @@ Legacy :: (root: string,public: []u8,private: []u8,seed: []u8) -> s32 {
     defer { Wire.ClearOutput(*sealed); Wire.ClearOutput(*output) }
     if !Wire.SyncSeal(seed,Tx.Bytes(plain),Wire.OutputBytes(*aad),true,*sealed) { return 55 }
     digest:=Hash(Wire.OutputBytes(*sealed)); path:=Build("/api/v1/blobs/photos/",digest)
-    steps: Vec(Step); LoginSteps(*steps,pk[:],"legacy")
-    VecPush(steps,StepFor("GET",path,200,TextFromBytes(Wire.OutputBytes(*sealed)),true,"legacy"))
-    server:=Start(VecSlice(steps,0,steps.count),pk[:],seed)
+    server:=StartLegacyBlob(path,*sealed,pk[:],seed,true)
     legacyOrigin: Vec(u8); BuilderPrint(*legacyOrigin,"http://127.0.0.1:%",server.port)
     config.legacy_node.origin=TextFromBytes(Wire.OutputBytes(*legacyOrigin)); config.legacy_node.id=Pin
     client,openError:=Client.ClientOpen(lib,*config)
@@ -482,12 +501,14 @@ Legacy :: (root: string,public: []u8,private: []u8,seed: []u8) -> s32 {
     defer { Client.ClientClose(client) }
     fetchError:=Client.FetchBlob(client,digest,photo,part,*output)
     if !Kit.Expect(fetchError=="" && TextFromBytes(Wire.OutputBytes(*output))==plain && Finish(server) && client.tokens[0].count==0 && client.tokens[1].count>0,"legacy fetch selects legacy node/account and canonical AAD") { return 57 }
+    corrupt: Vec(u8); defer { Wire.ClearOutput(*corrupt) }
+    if !Wire.PrepareOutput(*corrupt,sealed.count) { return 58 }
+    for index: 0..sealed.count-1 { corrupt[index]=sealed[index] }
+    corrupt[corrupt.count-1]^=1
     for mode: 0..1 {
-        single: [1]Step; single[0]=StepFor("GET",path,200,TextFromBytes(Wire.OutputBytes(*sealed)),true,"legacy")
-        if mode==0 { sealed[sealed.count-1]^=1; single[0].body=TextFromBytes(Wire.OutputBytes(*sealed)) }
-        server=Start(single[:],pk[:],seed); UseServer(client,server,true)
+        blob:=ifx mode==0 then *corrupt else *sealed
+        server=StartLegacyBlob(path,blob,pk[:],seed); UseServer(client,server,true)
         fetchError=Client.FetchBlob(client,digest,photo,ifx mode==1 then "chunk:1" else part,*output)
-        if mode==0 { sealed[sealed.count-1]^=1 }
         if !Kit.Expect(fetchError!="" && Test.Wiped(*output) && Finish(server),"legacy hash/AAD failure clears plaintext output") { return 58 }
     }
     if !Kit.Expect(Client.FetchBlob(client,"bad",photo,part,*output)!="" && Test.Wiped(*output),"invalid legacy reference rejected offline") { return 59 }

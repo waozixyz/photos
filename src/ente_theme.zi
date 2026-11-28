@@ -1,0 +1,414 @@
+// Ente Photos desktop palette, theme tokens, and Kryon style classes.
+Theme :: #import "kryon/theme";
+Sheet :: #import "kryon/style_sheet";
+Controls :: #import "kryon/control_props";
+Drawing :: #import "kryon/drawing_props";
+System :: #import "kryon/SystemTheme";
+#import "kryon/drawing_props"
+
+using Controls.StyleField;
+using Controls.ButtonState;
+
+// Semantic style classes for Ente Photos surfaces and controls.
+ClassTextMuted :: 1;
+ClassTextAccent :: 2;
+ClassTextDim :: 3;
+ClassTextOverlay :: 4;
+ClassTextHeading :: 5;
+
+ClassNavItem :: 10;
+ClassNavItemActive :: 11;
+ClassIconBtn :: 12;
+ClassPrimaryBtn :: 13;
+ClassSubtleBtn :: 14;
+ClassDangerBtn :: 15;
+ClassOverlayBtn :: 16;
+ClassLightboxBtn :: 17;
+ClassFilterChip :: 18;
+ClassFilterChipActive :: 19;
+
+ClassSearchField :: 20;
+ClassModalField :: 21;
+
+// Ente Photos dark-first OLED / charcoal color palette.
+BgCanvas: Color = .{0, 0, 0, 255};
+BgHeader: Color = .{10, 10, 10, 255};
+BgSidebar: Color = .{14, 14, 14, 255};
+BgPanel: Color = .{18, 18, 18, 255};
+BgCard: Color = .{24, 24, 24, 255};
+BgCardHover: Color = .{34, 34, 34, 255};
+BgSelectionBar: Color = .{18, 24, 20, 255};
+BorderHairline: Color = .{32, 32, 32, 255};
+BorderSubtle: Color = .{44, 44, 44, 255};
+Accent: Color = .{45, 181, 103, 255};
+AccentSoft: Color = .{45, 181, 103, 44};
+AccentText: Color = .{84, 214, 138, 255};
+Scrim: Color = .{0, 0, 0, 184};
+OverlayPill: Color = .{0, 0, 0, 178};
+White: Color = .{245, 245, 245, 255};
+Muted: Color = .{158, 158, 158, 255};
+Dim: Color = .{115, 115, 115, 255};
+Danger: Color = .{239, 83, 80, 255};
+
+installed: bool;
+palette: System.SystemPalette;
+
+AddRule :: (rules: *Sheet.StyleRules, kind: s32, class_name: s32, state: s32) -> *Sheet.StyleRule {
+    rule := *rules.items[rules.count]
+    rule.selector = Sheet.StyleDefaultSelector()
+    rule.selector.kind = kind
+    rule.selector.class_name = class_name
+    rule.state = state
+    rule.order = rules.count
+    rules.count += 1
+    return rule
+}
+
+SetToken :: (name: string, color: u32) {
+    bytes: [32]u8
+    for i: 0..cast(s32)name.count - 1 { bytes[i] = name[i] }
+    unused Drawing.SetStyleTokenColorBytes(bytes[:cast(s32)name.count], color)
+}
+
+Ensure :: (fresh: System.SystemPalette) -> bool {
+    if installed && fresh.found == palette.found && (!fresh.found ||
+        (fresh.background == palette.background && fresh.base == palette.base &&
+        fresh.text == palette.text && fresh.selected == palette.selected && fresh.border == palette.border)) { return false }
+    installed = true
+    palette = fresh
+
+    theme := Theme.DefaultTheme(true)
+    p := *theme.colors
+    p.background = cast(u32)0x000000ff
+    p.surface = cast(u32)0x121212ff
+    p.surface_raised = cast(u32)0x1c1c1cff
+    p.surface_muted = cast(u32)0x161616ff
+    p.surface_sunken = cast(u32)0x090909ff
+    p.foreground = cast(u32)0xf5f5f5ff
+    p.text_secondary = cast(u32)0xa3a3a3ff
+    p.text_muted = cast(u32)0x8a8a8aff
+    p.text_disabled = cast(u32)0x5c5c5cff
+    p.icon = cast(u32)0xe8e8e8ff
+    p.icon_muted = cast(u32)0x8a8a8aff
+    p.border = cast(u32)0x262626ff
+    p.subtle_border = cast(u32)0x1c1c1cff
+    p.strong_border = cast(u32)0x404040ff
+    p.focus = cast(u32)0x2db567ff
+    p.hover_layer = cast(u32)0xffffff12
+    p.active_layer = cast(u32)0xffffff1c
+    p.scrim = cast(u32)0x000000b8
+    p.selection = cast(u32)0x2db56733
+    p.selection_text = cast(u32)0x6be09bff
+    p.accent = cast(u32)0x2db567ff
+    p.accent_strong = cast(u32)0x38ca76ff
+    p.accent_subtle = cast(u32)0x2db56726
+    p.on_accent = cast(u32)0x05180dff
+    p.control_on = cast(u32)0x2db567ff
+    p.control_glyph = cast(u32)0xffffffff
+    p.control_track = cast(u32)0x282828ff
+    p.control_track_hover = cast(u32)0x363636ff
+    p.control_thumb = cast(u32)0xf5f5f5ff
+    p.control_thumb_on = cast(u32)0x05180dff
+    p.success = cast(u32)0x2db567ff
+    p.on_success = cast(u32)0x05180dff
+    p.danger = cast(u32)0xef5350ff
+    p.on_danger = cast(u32)0xffffffff
+    p.link = cast(u32)0x38ca76ff
+
+    if fresh.found {
+        theme = Theme.DefaultTheme(fresh.dark)
+        theme.colors = System.SystemPaletteColors(fresh)
+    }
+    theme.metrics.radius_small = 6.0
+    theme.metrics.radius_medium = 8.0
+    theme.metrics.radius_large = 12.0
+    theme.metrics.radius_surface = 14.0
+    theme.metrics.text_body = 13.0
+    unused Theme.InstallTheme(theme)
+
+    rules: Sheet.StyleRules
+
+    // Text hierarchy
+    r := AddRule(*rules, Sheet.StyleKindText(), 0, 0)
+    r.style.fields = cast(u32)StyleForeground
+    r.style.foreground = cast(u32)0xf2f2f2ff
+
+    r = AddRule(*rules, Sheet.StyleKindText(), ClassTextMuted, 0)
+    r.style.fields = cast(u32)StyleForeground
+    r.style.foreground = cast(u32)0x9e9e9eff
+
+    r = AddRule(*rules, Sheet.StyleKindText(), ClassTextAccent, 0)
+    r.style.fields = cast(u32)StyleForeground
+    r.style.foreground = cast(u32)0x34c773ff
+
+    r = AddRule(*rules, Sheet.StyleKindText(), ClassTextDim, 0)
+    r.style.fields = cast(u32)StyleForeground
+    r.style.foreground = cast(u32)0x737373ff
+
+    r = AddRule(*rules, Sheet.StyleKindText(), ClassTextOverlay, 0)
+    r.style.fields = cast(u32)StyleForeground
+    r.style.foreground = cast(u32)0xffffffff
+
+    r = AddRule(*rules, Sheet.StyleKindText(), ClassTextHeading, 0)
+    r.style.fields = cast(u32)StyleForeground | cast(u32)StyleFontWeight
+    r.style.foreground = cast(u32)0xffffffff
+    r.style.font_weight = 600
+
+    // Default buttons: clean Ente dark surface
+    r = AddRule(*rules, Sheet.StyleKindButton(), 0, 0)
+    r.style.fields = cast(u32)StyleBackground | cast(u32)StyleForeground | cast(u32)StyleBorder | cast(u32)StyleBorderWidth | cast(u32)StyleRadius | cast(u32)StyleFontSize | cast(u32)StyleIconSize | cast(u32)StylePaddingX
+    r.style.background = cast(u32)0x1a1a1aff
+    r.style.foreground = cast(u32)0xebebebff
+    r.style.border = cast(u32)0x2b2b2bff
+    r.style.border_width = 1.0
+    r.style.radius = 8.0
+    r.style.font_size = 13.0
+    r.style.icon_size = 16.0
+    r.style.padding_x = 12.0
+
+    r = AddRule(*rules, Sheet.StyleKindButton(), 0, cast(s32)ButtonStateHover)
+    r.style.fields = cast(u32)StyleBackground | cast(u32)StyleBorder
+    r.style.background = cast(u32)0x262626ff
+    r.style.border = cast(u32)0x3a3a3aff
+
+    // Sidebar navigation item (idle / hover)
+    r = AddRule(*rules, Sheet.StyleKindButton(), ClassNavItem, 0)
+    r.style.fields = cast(u32)StyleBackground | cast(u32)StyleForeground | cast(u32)StyleBorder | cast(u32)StyleBorderWidth | cast(u32)StyleRadius | cast(u32)StyleFontSize | cast(u32)StyleIconSize | cast(u32)StylePaddingX | cast(u32)StyleGap
+    r.style.background = cast(u32)0x00000000
+    r.style.foreground = cast(u32)0xc7c7c7ff
+    r.style.border = cast(u32)0x00000000
+    r.style.border_width = 0.0
+    r.style.radius = 8.0
+    r.style.font_size = 13.5
+    r.style.icon_size = 17.0
+    r.style.padding_x = 12.0
+    r.style.gap = 10.0
+
+    r = AddRule(*rules, Sheet.StyleKindButton(), ClassNavItem, cast(s32)ButtonStateHover)
+    r.style.fields = cast(u32)StyleBackground | cast(u32)StyleForeground
+    r.style.background = cast(u32)0x1b1b1bff
+    r.style.foreground = cast(u32)0xffffffff
+
+    // Sidebar navigation item (active)
+    r = AddRule(*rules, Sheet.StyleKindButton(), ClassNavItemActive, 0)
+    r.style.fields = cast(u32)StyleBackground | cast(u32)StyleForeground | cast(u32)StyleBorder | cast(u32)StyleBorderWidth | cast(u32)StyleRadius | cast(u32)StyleFontSize | cast(u32)StyleIconSize | cast(u32)StylePaddingX | cast(u32)StyleGap | cast(u32)StyleFontWeight
+    r.style.background = cast(u32)0x152c1fff
+    r.style.foreground = cast(u32)0x38ca76ff
+    r.style.border = cast(u32)0x00000000
+    r.style.border_width = 0.0
+    r.style.radius = 8.0
+    r.style.font_size = 13.5
+    r.style.icon_size = 17.0
+    r.style.padding_x = 12.0
+    r.style.gap = 10.0
+    r.style.font_weight = 600
+
+    r = AddRule(*rules, Sheet.StyleKindButton(), ClassNavItemActive, cast(s32)ButtonStateHover)
+    r.style.fields = cast(u32)StyleBackground
+    r.style.background = cast(u32)0x1b3727ff
+
+    // Ghost icon button (header & viewer chrome)
+    r = AddRule(*rules, Sheet.StyleKindButton(), ClassIconBtn, 0)
+    r.style.fields = cast(u32)StyleBackground | cast(u32)StyleForeground | cast(u32)StyleBorder | cast(u32)StyleBorderWidth | cast(u32)StyleRadius | cast(u32)StyleIconSize | cast(u32)StylePaddingX | cast(u32)StyleFontSize
+    r.style.background = cast(u32)0x00000000
+    r.style.foreground = cast(u32)0xe2e2e2ff
+    r.style.border = cast(u32)0x00000000
+    r.style.border_width = 0.0
+    r.style.radius = 999.0
+    r.style.icon_size = 18.0
+    r.style.padding_x = 8.0
+    r.style.font_size = 13.0
+
+    r = AddRule(*rules, Sheet.StyleKindButton(), ClassIconBtn, cast(s32)ButtonStateHover)
+    r.style.fields = cast(u32)StyleBackground | cast(u32)StyleForeground
+    r.style.background = cast(u32)0x222222ff
+    r.style.foreground = cast(u32)0xffffffff
+
+    // Primary Ente emerald green button
+    r = AddRule(*rules, Sheet.StyleKindButton(), ClassPrimaryBtn, 0)
+    r.style.fields = cast(u32)StyleBackground | cast(u32)StyleForeground | cast(u32)StyleBorder | cast(u32)StyleBorderWidth | cast(u32)StyleRadius | cast(u32)StyleFontSize | cast(u32)StyleIconSize | cast(u32)StylePaddingX | cast(u32)StyleFontWeight
+    r.style.background = cast(u32)0x2db567ff
+    r.style.foreground = cast(u32)0x061a0eff
+    r.style.border = cast(u32)0x00000000
+    r.style.border_width = 0.0
+    r.style.radius = 8.0
+    r.style.font_size = 13.0
+    r.style.icon_size = 16.0
+    r.style.padding_x = 14.0
+    r.style.font_weight = 600
+
+    r = AddRule(*rules, Sheet.StyleKindButton(), ClassPrimaryBtn, cast(s32)ButtonStateHover)
+    r.style.fields = cast(u32)StyleBackground
+    r.style.background = cast(u32)0x38ca76ff
+
+    // Subtle dark outlined button
+    r = AddRule(*rules, Sheet.StyleKindButton(), ClassSubtleBtn, 0)
+    r.style.fields = cast(u32)StyleBackground | cast(u32)StyleForeground | cast(u32)StyleBorder | cast(u32)StyleBorderWidth | cast(u32)StyleRadius | cast(u32)StyleFontSize | cast(u32)StyleIconSize | cast(u32)StylePaddingX
+    r.style.background = cast(u32)0x171717ff
+    r.style.foreground = cast(u32)0xe5e5e5ff
+    r.style.border = cast(u32)0x2c2c2cff
+    r.style.border_width = 1.0
+    r.style.radius = 8.0
+    r.style.font_size = 13.0
+    r.style.icon_size = 15.0
+    r.style.padding_x = 12.0
+
+    r = AddRule(*rules, Sheet.StyleKindButton(), ClassSubtleBtn, cast(s32)ButtonStateHover)
+    r.style.fields = cast(u32)StyleBackground | cast(u32)StyleBorder
+    r.style.background = cast(u32)0x242424ff
+    r.style.border = cast(u32)0x3b3b3bff
+
+    // Danger button (Trash / Delete)
+    r = AddRule(*rules, Sheet.StyleKindButton(), ClassDangerBtn, 0)
+    r.style.fields = cast(u32)StyleBackground | cast(u32)StyleForeground | cast(u32)StyleBorder | cast(u32)StyleBorderWidth | cast(u32)StyleRadius | cast(u32)StyleFontSize | cast(u32)StyleIconSize | cast(u32)StylePaddingX
+    r.style.background = cast(u32)0x2b1414ff
+    r.style.foreground = cast(u32)0xff7b78ff
+    r.style.border = cast(u32)0x4a2020ff
+    r.style.border_width = 1.0
+    r.style.radius = 8.0
+    r.style.font_size = 13.0
+    r.style.icon_size = 15.0
+    r.style.padding_x = 12.0
+
+    r = AddRule(*rules, Sheet.StyleKindButton(), ClassDangerBtn, cast(s32)ButtonStateHover)
+    r.style.fields = cast(u32)StyleBackground
+    r.style.background = cast(u32)0x3d1a1aff
+
+    // Transparent photo / album hit overlay
+    r = AddRule(*rules, Sheet.StyleKindButton(), ClassOverlayBtn, 0)
+    r.style.fields = cast(u32)StyleBackground | cast(u32)StyleForeground | cast(u32)StyleBorder | cast(u32)StyleBorderWidth | cast(u32)StyleRadius
+    r.style.background = cast(u32)0x00000000
+    r.style.foreground = cast(u32)0x00000000
+    r.style.border = cast(u32)0x00000000
+    r.style.border_width = 0.0
+    r.style.radius = 4.0
+
+    r = AddRule(*rules, Sheet.StyleKindButton(), ClassOverlayBtn, cast(s32)ButtonStateHover)
+    r.style.fields = cast(u32)StyleBackground
+    r.style.background = cast(u32)0xffffff14
+
+    // Translucent floating lightbox controls
+    r = AddRule(*rules, Sheet.StyleKindButton(), ClassLightboxBtn, 0)
+    r.style.fields = cast(u32)StyleBackground | cast(u32)StyleForeground | cast(u32)StyleBorder | cast(u32)StyleBorderWidth | cast(u32)StyleRadius | cast(u32)StyleIconSize | cast(u32)StyleFontSize | cast(u32)StylePaddingX
+    r.style.background = cast(u32)0x181818cc
+    r.style.foreground = cast(u32)0xffffffff
+    r.style.border = cast(u32)0xffffff22
+    r.style.border_width = 1.0
+    r.style.radius = 999.0
+    r.style.icon_size = 18.0
+    r.style.font_size = 13.0
+    r.style.padding_x = 10.0
+
+    r = AddRule(*rules, Sheet.StyleKindButton(), ClassLightboxBtn, cast(s32)ButtonStateHover)
+    r.style.fields = cast(u32)StyleBackground
+    r.style.background = cast(u32)0x2e2e2ee6
+
+    // Filter pills
+    r = AddRule(*rules, Sheet.StyleKindButton(), ClassFilterChip, 0)
+    r.style.fields = cast(u32)StyleBackground | cast(u32)StyleForeground | cast(u32)StyleBorder | cast(u32)StyleBorderWidth | cast(u32)StyleRadius | cast(u32)StyleFontSize | cast(u32)StyleIconSize | cast(u32)StylePaddingX
+    r.style.background = cast(u32)0x161616ff
+    r.style.foreground = cast(u32)0xbdbdbdff
+    r.style.border = cast(u32)0x2a2a2aff
+    r.style.border_width = 1.0
+    r.style.radius = 999.0
+    r.style.font_size = 12.5
+    r.style.icon_size = 14.0
+    r.style.padding_x = 12.0
+
+    r = AddRule(*rules, Sheet.StyleKindButton(), ClassFilterChip, cast(s32)ButtonStateHover)
+    r.style.fields = cast(u32)StyleBackground | cast(u32)StyleForeground
+    r.style.background = cast(u32)0x222222ff
+    r.style.foreground = cast(u32)0xffffffff
+
+    r = AddRule(*rules, Sheet.StyleKindButton(), ClassFilterChipActive, 0)
+    r.style.fields = cast(u32)StyleBackground | cast(u32)StyleForeground | cast(u32)StyleBorder | cast(u32)StyleBorderWidth | cast(u32)StyleRadius | cast(u32)StyleFontSize | cast(u32)StyleIconSize | cast(u32)StylePaddingX
+    r.style.background = cast(u32)0x152c1fff
+    r.style.foreground = cast(u32)0x38ca76ff
+    r.style.border = cast(u32)0x2db567aa
+    r.style.border_width = 1.0
+    r.style.radius = 999.0
+    r.style.font_size = 12.5
+    r.style.icon_size = 14.0
+    r.style.padding_x = 12.0
+
+    // Search pill TextField
+    r = AddRule(*rules, Sheet.StyleKindTextField(), ClassSearchField, 0)
+    r.style.fields = cast(u32)StyleBackground | cast(u32)StyleForeground | cast(u32)StyleBorder | cast(u32)StyleBorderWidth | cast(u32)StyleRadius | cast(u32)StyleFocus | cast(u32)StyleFontSize | cast(u32)StylePaddingX
+    r.style.background = cast(u32)0x171717ff
+    r.style.foreground = cast(u32)0xf5f5f5ff
+    r.style.border = cast(u32)0x2a2a2aff
+    r.style.border_width = 1.0
+    r.style.radius = 20.0
+    r.style.focus = cast(u32)0x2db567ff
+    r.style.font_size = 13.5
+    r.style.padding_x = 16.0
+
+    // Modal TextField
+    r = AddRule(*rules, Sheet.StyleKindTextField(), ClassModalField, 0)
+    r.style.fields = cast(u32)StyleBackground | cast(u32)StyleForeground | cast(u32)StyleBorder | cast(u32)StyleBorderWidth | cast(u32)StyleRadius | cast(u32)StyleFocus | cast(u32)StyleFontSize | cast(u32)StylePaddingX
+    r.style.background = cast(u32)0x0e0e0eff
+    r.style.foreground = cast(u32)0xf5f5f5ff
+    r.style.border = cast(u32)0x333333ff
+    r.style.border_width = 1.0
+    r.style.radius = 10.0
+    r.style.focus = cast(u32)0x2db567ff
+    r.style.font_size = 14.0
+    r.style.padding_x = 14.0
+
+    if fresh.found {
+        ApplyPalette(*rules, theme.colors)
+    } else {
+        BgCanvas = .{0, 0, 0, 255}; BgHeader = .{10, 10, 10, 255}; BgSidebar = .{14, 14, 14, 255}
+        BgPanel = .{18, 18, 18, 255}; BgCard = .{24, 24, 24, 255}; BgCardHover = .{34, 34, 34, 255}
+        BgSelectionBar = .{18, 24, 20, 255}; BorderHairline = .{32, 32, 32, 255}; BorderSubtle = .{44, 44, 44, 255}
+        Accent = .{45, 181, 103, 255}; AccentSoft = .{45, 181, 103, 44}; AccentText = .{84, 214, 138, 255}
+        Muted = .{158, 158, 158, 255}; Dim = .{115, 115, 115, 255}
+    }
+    unused Sheet.InstallStyleRules(rules)
+    SetToken("canvas", theme.colors.background)
+    SetToken("card", theme.colors.surface)
+    SetToken("border", theme.colors.border)
+    SetToken("text", theme.colors.foreground)
+    SetToken("muted", theme.colors.text_muted)
+    SetToken("accent", theme.colors.accent)
+    SetToken("accent-soft", theme.colors.accent_subtle)
+    return true
+}
+
+ApplyPalette :: (rules: *Sheet.StyleRules, p: Theme.Palette) {
+    BgCanvas = ColorFromPacked(p.background); BgSidebar = BgCanvas
+    BgHeader = ColorFromPacked(p.surface); BgPanel = BgHeader
+    BgCard = ColorFromPacked(p.surface_raised); BgCardHover = ColorFromPacked(p.surface_muted)
+    BgSelectionBar = ColorFromPacked(p.accent_subtle)
+    BorderHairline = ColorFromPacked(p.subtle_border); BorderSubtle = ColorFromPacked(p.border)
+    Accent = ColorFromPacked(p.accent); AccentSoft = ColorFromPacked(p.accent_subtle); AccentText = Accent
+    Muted = ColorFromPacked(p.text_secondary); Dim = ColorFromPacked(p.text_muted)
+
+    for i: 0..rules.count - 1 {
+        rule := *rules.items[i]
+        class := rule.selector.class_name
+        s := *rule.style
+        if rule.selector.kind == Sheet.StyleKindText() {
+            if class == ClassTextOverlay { continue }
+            s.foreground = p.foreground
+            if class == ClassTextMuted { s.foreground = p.text_secondary }
+            if class == ClassTextDim { s.foreground = p.text_muted }
+            if class == ClassTextAccent { s.foreground = p.accent }
+            continue
+        }
+        if class == ClassOverlayBtn || class == ClassLightboxBtn { continue }
+        if s.foreground != 0 { s.foreground = p.foreground }
+        if s.border != 0 { s.border = p.border }
+        if s.focus != 0 { s.focus = p.focus }
+        if s.background == 0 { continue }
+        s.background = ifx rule.state == cast(s32)ButtonStateHover then p.surface_muted else p.surface_raised
+        if class == ClassPrimaryBtn {
+            s.background = ifx rule.state == cast(s32)ButtonStateHover then p.accent_strong else p.accent
+            s.foreground = p.on_accent
+        } else if class == ClassNavItemActive || class == ClassFilterChipActive {
+            s.background = p.accent_subtle; s.foreground = p.accent
+        } else if class == ClassDangerBtn {
+            s.background = p.danger; s.foreground = p.on_danger
+        }
+    }
+}

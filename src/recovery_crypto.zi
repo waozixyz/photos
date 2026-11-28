@@ -31,11 +31,13 @@ RecoveryCrypt :: (password: []u8, data: []u8, seal: bool, out: *Vec(u8)) -> bool
     aad: [18]u8 = .{112,104,111,116,111,115,45,114,101,99,111,118,101,114,121,45,118,49}
     size := ifx seal then data.count+56 else data.count-56
     if !Wire.PrepareOutput(out, size) { return false }
-    result := Wire.OutputBytes(out)
-    if seal {
-        for i: 0..39 { result[i] = header[i] }
-        if Native.Seal(data, aad[:], key[:], header[16:], result[40:]) == data.count+16 { return true }
-    } else if Native.Open(data[40:], aad[:], key[:], header[16:], result) == size { return true }
+    {
+        result := Wire.OutputBytes(out)
+        if seal {
+            for i: 0..39 { result[i] = header[i] }
+            if Native.Seal(data, aad[:], key[:], header[16:], result[40:]) == data.count+16 { return true }
+        } else if Native.Open(data[40:], aad[:], key[:], header[16:], result) == size { return true }
+    }
     Wire.ClearOutput(out); return false
 }
 Allocate :: (size: usize) -> *void #foreign c "malloc";

@@ -118,33 +118,36 @@ AccessAndStale :: (lib: *Store.Library,options: Motion.Options) -> bool {
     defer { Auth.WipeOwned(*id); Auth.WipeOwned(*source); Auth.WipeOwned(*target); Auth.WipeOwned(*probe); Auth.WipeOwned(*marker); Auth.WipeOwned(*dbpath) }
     if !Fixture.HashFile("tests/fixtures/motion/modern.jpg",*id) { return false }; Original(lib,Text(*id),".jpg",*source)
     BuilderPrint(*target,"%/private/motion/%.mp4",lib.root,Text(*id)); BuilderPrint(*probe,"%/slow-probe",lib.root); BuilderPrint(*marker,"%/private/guest-view.json",lib.root); BuilderPrint(*dbpath,"%/library.sqlite",lib.root)
-    if !Script(Text(*probe),"#!/bin/sh\nsleep 0.3\nexec ffprobe \"$@\"\n") { return false }
+    return CheckAccessAndStale(lib,options,Text(*id),Text(*source),Text(*target),Text(*probe),Text(*marker),Text(*dbpath))
+}
+CheckAccessAndStale :: (lib: *Store.Library,options: Motion.Options,id: string,source: string,target: string,probe: string,marker: string,dbpath: string) -> bool {
+    if !Script(probe,"#!/bin/sh\nsleep 0.3\nexec ffprobe \"$@\"\n") { return false }
     registry: Access.Registry
     if !Access.Initialize(*registry) { return false }; defer { Access.Close(*registry) }
-    selected:=options; selected.registry= *registry; selected.files.probe_program=Text(*probe)
+    selected:=options; selected.registry= *registry; selected.files.probe_program=probe
     result: Motion.Playback; defer { Motion.Close(*result) }
     for mode: 0..3 {
-        if !Files.WriteEntireFile(Text(*target),"invalidate cache") || !Patch(lib,Text(*id),"UPDATE photos SET hidden=1 WHERE id=?") { return false }
+        if !Files.WriteEntireFile(target,"invalidate cache") || !Patch(lib,id,"UPDATE photos SET hidden=1 WHERE id=?") { return false }
         token,error:=Access.Grant(lib.root,Access.HIDDEN,"",*registry)
         if error!="" { return false }; defer { Auth.ReleaseOwned(token) }; selected.token=token
-        if mode==0 { if !Patch(lib,Text(*id),"UPDATE photos SET hidden=0 WHERE id=?") { return false } }
-        change: Change; change.lib=lib; change.mode=cast(s32)mode; change.path=ifx mode==0 then Text(*marker) else ifx mode==2 then Text(*dbpath) else Text(*source); change.token=token; change.registry= *registry
+        if mode==0 { if !Patch(lib,id,"UPDATE photos SET hidden=0 WHERE id=?") { return false } }
+        change: Change; change.lib=lib; change.mode=cast(s32)mode; change.path=ifx mode==0 then marker else ifx mode==2 then dbpath else source; change.token=token; change.registry= *registry
         thread: Threads.Thread; procedure: Threads.ThreadProcedure=ChangeDuringProbe
         if !Threads.ThreadStart(*thread,procedure,cast(*void)*change) { return false }
-        extractError:=Motion.MotionExtract(lib,Text(*id),*result,selected)
+        extractError:=Motion.MotionExtract(lib,id,*result,selected)
         Threads.ThreadWait(*thread)
         if !change.ok || extractError=="" || result.path.count!=0 { print("access/stale mode %: %\n",mode,extractError); return false }
-        if mode==0 && !Files.RemoveFile(Text(*marker)) { return false }
+        if mode==0 && !Files.RemoveFile(marker) { return false }
         if mode==2 && Scalar(lib,"SELECT count(*) FROM photos WHERE name='modern.jpg' AND caption='concurrent newer caption'")!=1 { return false }
-        if mode==3 && !Tree.CopyFile("tests/fixtures/motion/modern.jpg",Text(*source)) { return false }
+        if mode==3 && !Tree.CopyFile("tests/fixtures/motion/modern.jpg",source) { return false }
     }
     Access.Close(*registry)
     if !Access.Initialize(*registry,150) { return false }
     token,error:=Access.Grant(lib.root,Access.HIDDEN,"",*registry)
     if error!="" { return false }; defer { Auth.ReleaseOwned(token) }; selected.token=token
-    if !Files.WriteEntireFile(Text(*target),"invalidate cache") || Motion.MotionExtract(lib,Text(*id),*result,selected)=="" || result.path.count!=0 { return false }
-    if !Patch(lib,Text(*id),"UPDATE photos SET hidden=0 WHERE id=?") { return false }
-    return SameFile(Text(*source),"tests/fixtures/motion/modern.jpg") && Motion.MotionExtract(lib,Text(*id),*result,options)==""
+    if !Files.WriteEntireFile(target,"invalidate cache") || Motion.MotionExtract(lib,id,*result,selected)=="" || result.path.count!=0 { return false }
+    if !Patch(lib,id,"UPDATE photos SET hidden=0 WHERE id=?") { return false }
+    return SameFile(source,"tests/fixtures/motion/modern.jpg") && Motion.MotionExtract(lib,id,*result,options)==""
 }
 PairsAndSeparation :: (lib: *Store.Library,options: Motion.Options) -> bool {
     still: Vec(u8); movie: Vec(u8); source: Vec(u8)

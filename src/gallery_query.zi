@@ -700,19 +700,24 @@ LibraryQuery :: (lib: *Store.Library, request: string, services: *QueryServices 
         }
     }
     unused JSON.JsonSet(*output, output.root, "photos", photos)
-    album_request: JSON.JsonDocument; defer { JSON.JsonReset(*album_request) }; JSON.JsonSetEraser(*album_request,Auth.JsonErase); album_request.root = JSON.JsonNewObject(*album_request)
-    text_31 := GetText(*input, "album_mode"); defer { Auth.ReleaseOwned(text_31,false) }
-    PutText(*album_request, album_request.root, "album_mode", ifx view == "places" then "places" else text_31)
-    text_32 := GetText(*input, "album_sort"); defer { Auth.ReleaseOwned(text_32,false) }
-    PutText(*album_request, album_request.root, "album_sort", text_32)
-    text_33 := GetText(*input, "search"); defer { Auth.ReleaseOwned(text_33,false) }
-    PutText(*album_request, album_request.root, "search", ifx view == "albums" || view == "places" then text_33 else "")
-    albums_text := AlbumList(lib, *album_request, services)
-    defer { Auth.ReleaseOwned(albums_text,false) }
-    if lib.error.count > 0 { return Engine.Failure(lib.error) }
-    albums: JSON.JsonDocument; defer { JSON.JsonReset(*albums) }; JSON.JsonSetEraser(*albums,Auth.JsonErase)
-    if !JSON.JsonRead(*albums, albums_text,Auth.JsonErase) || JSON.JsonKindOf(*albums, albums.root) != JSON.JsonKind.Array { return Failure(lib, "Cannot read album catalog") }
-    unused JSON.JsonSet(*output, output.root, "albums", JSON.JsonCopy(*output, *albums, albums.root))
+    if view == "hidden" && !hidden {
+        unused JSON.JsonSet(*output, output.root, "albums", JSON.JsonNewArray(*output))
+    } else {
+        album_request: JSON.JsonDocument; defer { JSON.JsonReset(*album_request) }; JSON.JsonSetEraser(*album_request,Auth.JsonErase); album_request.root = JSON.JsonNewObject(*album_request)
+        text_31 := GetText(*input, "album_mode"); defer { Auth.ReleaseOwned(text_31,false) }
+        mode := ifx text_31 == "hidden" then "active" else text_31
+        PutText(*album_request, album_request.root, "album_mode", ifx view == "hidden" then "hidden" else (ifx view == "places" then "places" else mode))
+        text_32 := GetText(*input, "album_sort"); defer { Auth.ReleaseOwned(text_32,false) }
+        PutText(*album_request, album_request.root, "album_sort", text_32)
+        text_33 := GetText(*input, "search"); defer { Auth.ReleaseOwned(text_33,false) }
+        PutText(*album_request, album_request.root, "search", ifx view == "albums" || view == "places" || view == "hidden" then text_33 else "")
+        albums_text := AlbumList(lib, *album_request, services)
+        defer { Auth.ReleaseOwned(albums_text,false) }
+        if lib.error.count > 0 { return Engine.Failure(lib.error) }
+        albums: JSON.JsonDocument; defer { JSON.JsonReset(*albums) }; JSON.JsonSetEraser(*albums,Auth.JsonErase)
+        if !JSON.JsonRead(*albums, albums_text,Auth.JsonErase) || JSON.JsonKindOf(*albums, albums.root) != JSON.JsonKind.Array { return Failure(lib, "Cannot read album catalog") }
+        unused JSON.JsonSet(*output, output.root, "albums", JSON.JsonCopy(*output, *albums, albums.root))
+    }
     totals := Prepare(lib, "SELECT count(*),coalesce(sum(size),0),coalesce(sum(dirty),0),(SELECT count(*) FROM albums WHERE dirty=1) FROM photos", "", false)
     if totals == null { return Engine.Failure(lib.error) }
     if SQL.SqliteStep(totals) != SQL.SQLITE_ROW { unused SQL.SqliteFinalize(totals); return Failure(lib, "Cannot read library totals") }
@@ -768,9 +773,12 @@ LibraryQuery :: (lib: *Store.Library, request: string, services: *QueryServices 
         PutText(*output,output.root,"map_image",path)
     }
     if album.count > 0 && JSON.JsonKindOf(*album_detail, album_detail.root) == JSON.JsonKind.Object {
-        text_37 := GetText(*album_detail,"filter"); defer { Auth.ReleaseOwned(text_37,false) }
-        PutNumber(*album_detail,album_detail.root,"place",ifx Albums.IsPlace(text_37) then 1 else 0)
-        unused JSON.JsonSet(*output, output.root, "album_detail", JSON.JsonCopy(*output, *album_detail, album_detail.root))
+        album_hidden := Truth(*album_detail, JSON.JsonMember(*album_detail, album_detail.root, "hidden"))
+        if !album_hidden || (view == "hidden" && hidden) {
+            album_filter := GetText(*album_detail,"filter"); defer { Auth.ReleaseOwned(album_filter,false) }
+            PutNumber(*album_detail,album_detail.root,"place",ifx Albums.IsPlace(album_filter) then 1 else 0)
+            unused JSON.JsonSet(*output, output.root, "album_detail", JSON.JsonCopy(*output, *album_detail, album_detail.root))
+        }
     }
     return Serialize(*output, output.root)
 }
@@ -882,9 +890,13 @@ UiQuery :: (lib: *Store.Library, request: string, services: *QueryServices = nul
     if view == "similar_groups" { fields[12] = "group_size"; length = 13 }
     projected := Project(*output, photos, fields[:length])
     unused JSON.JsonSet(*output, output.root, "photos", projected)
-    album_fields: [10]string = .["name", "count", "thumbnail", "pinned", "archived", "smart", "place", "id", "ignored", ""]
-    projected_albums := Project(*output, JSON.JsonMember(*output, output.root, "albums"), album_fields[:9])
+    album_fields: [12]string = .["name", "count", "thumbnail", "pinned", "archived", "hidden", "smart", "place", "id", "ignored", "description", "filter"]
+    projected_albums := Project(*output, JSON.JsonMember(*output, output.root, "albums"), album_fields[:])
     unused JSON.JsonSet(*output, output.root, "albums", projected_albums)
+    if JSON.JsonKindOf(*input, JSON.JsonMember(*input, input.root, "calendar_day")) == JSON.JsonKind.True {
+        today := Calendar.CivilFromUnix(Clock.UnixNow())
+        PutNumber(*output, output.root, "calendar_day", today.year * 10000 + today.month * 100 + today.day)
+    }
     export: JSON.JsonDocument; defer { JSON.JsonReset(*export) }; JSON.JsonSetEraser(*export,Auth.JsonErase)
     export_text := Setting(lib,"export","{}"); defer { Auth.ReleaseOwned(export_text,false) }
     if !JSON.JsonRead(*export,export_text,Auth.JsonErase) || JSON.JsonKindOf(*export, export.root) != JSON.JsonKind.Object {

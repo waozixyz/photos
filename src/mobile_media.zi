@@ -140,10 +140,11 @@ Poll :: () {
         // release clients do not include this probe or print photo metadata.
         probe:=AndroidJniMethod(*session,"onGalleryRenderedName","([B)V")
         if probe!=null {
-            native_name:=ifx selected>=0 && count>0 then TextFromCString(*photos[0].name[0]) else ""
-            array:=session.env.functions.NewByteArray(session.env,cast(s32)native_name.count)
+            name_size: s32
+            if selected>=0 && count>0 { name_size=cast(s32)TextFromCString(*photos[0].name[0]).count }
+            array:=session.env.functions.NewByteArray(session.env,name_size)
             if array!=null {
-                if native_name.count>0 { session.env.functions.SetByteArrayRegion(session.env,array,0,cast(s32)native_name.count,*photos[0].name[0]) }
+                if name_size>0 { session.env.functions.SetByteArrayRegion(session.env,array,0,name_size,*photos[0].name[0]) }
                 arguments: [1]JniValue; arguments[0].reference=array
                 session.env.functions.CallVoidMethodA(session.env,session.activity,probe,*arguments[0])
             }
@@ -155,7 +156,10 @@ Request :: (action: string, value: string = "", number: s32 = 0) {
     out: Vec(u8); BuilderPrint(*out,"{\"action\":\"%\",\"view\":\"%\",\"id\":\"%\",\"page\":%}",action,value,value,number)
     text:=BuilderFinish(out); bytes: [513]u8; if text.count>=512 { return }
     for i: 0..text.count-1 { bytes[i]=text[i] }; bytes[text.count]=0
-    unused AndroidJniCallVoid(*session,"galleryAction",*bytes[0]); last_poll=-1.0; Poll()
+    unused AndroidJniCallVoid(*session,"galleryAction",*bytes[0])
+    // Keep the current frame's photo names and paths valid. Compose polls
+    // before reading the gallery on the next frame.
+    last_poll=-1.0
 }
 Restore :: (password: string) {
     if password.count<12 || password.count>1024 || backup_pending || backup_configured || !recovery_selected || locked { return }

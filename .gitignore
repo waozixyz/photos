@@ -1,6 +1,7 @@
 /build/
 /backup/
 /ziran.local.toml
+/ziran.local.toml.disabled
 /portable/ziran.local.toml
 /portable/build/
 __pycache__/
@@ -10,3 +11,9 @@ __pycache__/
 /droid/app/build/
 /droid/build/
 /droid/local.properties
+
+# Prepared by the published Kryon Android scaffold.
+/src/main.zi
+/droid/app/src/main/java/org/kryonlabs/notifications/NotificationReceiver.java
+/droid/app/src/main/java/org/kryonlabs/platform/DocumentTypes.java
+/droid/app/src/zx/AndroidManifest.xml

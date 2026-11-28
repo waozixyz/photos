@@ -305,6 +305,29 @@ Save :: (lib: *Store.Library, config: *Types.Config, destination: string, passwo
     return path,""
 }
 
+#scope_file
+DecodeRecovery :: (plain: []u8, config: *Types.Config, pin: string) -> Vec(u8),string {
+    text := TextFromBytes(plain)
+    canonical: Vec(u8)
+    names: [4]string = .["account","identity","node_id","version"]
+    fields: [4]s32
+    invalid := "Recovery identity or ThinkPad pin is invalid; existing keys were preserved"
+    if !Complete(text) || !Fields(text,Space(text,0),names[:],fields[:]) ||
+        text[fields[3]] != 49 || ValueEnd(text,fields[3],0) != fields[3]+1 { return .{},invalid }
+    node: [65]u8; expected: [65]u8; recorded: [65]u8
+    defer { Native.Clear(node[:]); Native.Clear(expected[:]); Native.Clear(recorded[:]) }
+    if ReadStringText(text,fields[2],node[:]) != 64 || !Guest.Identity(TextUntilNul(node[:])) ||
+        config == null || TextUntilNul(node[:]) != pin || config.node.id != pin { return .{},invalid }
+    end := ValueEnd(text,fields[1],0)
+    if end < fields[1] { return .{},invalid }
+    error := Identity(Bytes(text[fields[1]:end]),*canonical,expected[:])
+    if error.count > 0 { Wire.ClearOutput(*canonical); return .{},error }
+    count := ReadStringText(text,fields[0],recorded[:])
+    if count < 0 || TextFromBytes(recorded[:count]) != TextUntilNul(expected[:]) { Wire.ClearOutput(*canonical); return .{},invalid }
+    return canonical,""
+}
+
+#scope_export
 Read :: (lib: *Store.Library, config: *Types.Config, source: string, password: []u8, identity: *Vec(u8)) -> string {
     Wire.ClearOutput(identity)
     pin: [65]u8
@@ -319,25 +342,18 @@ Read :: (lib: *Store.Library, config: *Types.Config, source: string, password: [
     if encrypted[15] != 1 { return "Choose a valid Photos recovery file" }
     error := PasswordError(password)
     if error.count > 0 { return error }
-    data := Wire.OutputBytes(*encrypted)
-    if data.count < 73 || data.count > LIMIT+72 { return "Invalid Photos recovery file" }
-    if !Crypt.RecoveryCrypt(password,data[16:],false,*plain) { return "Incorrect recovery password or altered recovery file" }
-    text := TextFromBytes(Wire.OutputBytes(*plain))
-    names: [4]string = .["account","identity","node_id","version"]
-    fields: [4]s32
-    invalid := "Recovery identity or ThinkPad pin is invalid; existing keys were preserved"
-    if !Complete(text) || !Fields(text,Space(text,0),names[:],fields[:]) ||
-        text[fields[3]] != 49 || ValueEnd(text,fields[3],0) != fields[3]+1 { return invalid }
-    node: [65]u8; expected: [65]u8; recorded: [65]u8
-    defer { Native.Clear(node[:]); Native.Clear(expected[:]); Native.Clear(recorded[:]) }
-    if ReadStringText(text,fields[2],node[:]) != 64 || !Guest.Identity(TextUntilNul(node[:])) ||
-        config == null || TextUntilNul(node[:]) != TextUntilNul(pin[:]) || config.node.id != TextUntilNul(pin[:]) { return invalid }
-    end := ValueEnd(text,fields[1],0)
-    if end < fields[1] { return invalid }
-    error = Identity(Bytes(text[fields[1]:end]),identity,expected[:])
-    if error.count > 0 { return error }
-    count := ReadStringText(text,fields[0],recorded[:])
-    if count < 0 || TextFromBytes(recorded[:count]) != TextUntilNul(expected[:]) { Wire.ClearOutput(identity); return invalid }
+    if encrypted.count < 73 || encrypted.count > LIMIT+72 { return "Invalid Photos recovery file" }
+    decrypted: bool
+    {
+        data := Wire.OutputBytes(*encrypted)
+        decrypted = Crypt.RecoveryCrypt(password,data[16:],false,*plain)
+    }
+    if !decrypted { return "Incorrect recovery password or altered recovery file" }
+    canonical,decode_error := DecodeRecovery(Wire.OutputBytes(*plain),config,TextUntilNul(pin[:]))
+    defer { Wire.ClearOutput(*canonical) }
+    if decode_error.count > 0 { return decode_error }
+    if identity == null { return Failure }
+    VecSwap(<<identity,canonical)
     return ""
 }
 

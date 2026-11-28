@@ -1,10 +1,7 @@
-#import "kryon/drawing_props"
 #import "kryon/system_clipboard"
 // Recognition results and selection remain caller-owned in this viewer only.
 #import "kryon/session"
 #import "kryon/geometry"
-Image :: #import "kryon/image";
-Box :: #import "kryon/box";
 Input :: #import "kryon/tree_input";
 #import "std/json_scan"
 #import "std/text_buffer"
@@ -84,16 +81,17 @@ Selection :: () {
 }
 All :: () { for i: 0..count - 1 { words[i].picked = true }; Selection() }
 Copy :: () -> bool { return selected[0] != 0 && SystemClipboardSet(TextUntilNul(selected[:])) }
-Draw :: (session: Session, image: string, canvas: Rectangle, enabled: bool) {
-    frame += 1
-    if !active || width <= 0 || height <= 0 || canvas.width <= 0.0 || canvas.height <= 0.0 { return }
+PreviewBounds :: (canvas: Rectangle) -> Rectangle {
+    if !active || width <= 0 || height <= 0 || canvas.width <= 0.0 || canvas.height <= 0.0 { return .{} }
     scale := canvas.width / cast(float32)width
     if canvas.height / cast(float32)height < scale { scale = canvas.height / cast(float32)height }
-    shown := Rectangle.{canvas.x + (canvas.width - cast(float32)width * scale) / 2.0,
+    return .{canvas.x + (canvas.width - cast(float32)width * scale) / 2.0,
         canvas.y + (canvas.height - cast(float32)height * scale) / 2.0,
         cast(float32)width * scale, cast(float32)height * scale}
-    props: Image.Props; props.key = 5400000; props.asset_path = image; props.alt_text = "Select detected text in photo"; props.bounds = shown
-    props.fit = Image.ImageFit.ImageFitContain; Image.Draw(session, props)
+}
+
+UpdatePointer :: (session: Session, shown: Rectangle, enabled: bool) {
+    frame += 1
     pointer := Input.PointerSample(session)
     if enabled && pointer.pressed && Input.PointInBounds(pointer.x, pointer.y, shown) {
         dragging = true; anchor_x = pointer.x; anchor_y = pointer.y
@@ -102,9 +100,7 @@ Draw :: (session: Session, image: string, canvas: Rectangle, enabled: bool) {
     changed: bool; clicked: s32 = -1
     for i: 0..count - 1 {
         word := *words[i]
-        bounds := Rectangle.{shown.x + shown.width * cast(float32)word.x / 10000.0,
-            shown.y + shown.height * cast(float32)word.y / 10000.0,
-            shown.width * cast(float32)word.width / 10000.0, shown.height * cast(float32)word.height / 10000.0}
+        bounds := HitBounds(cast(s32)i, shown)
         if enabled && pointer.pressed && Input.PointInBounds(pointer.x, pointer.y, bounds) { clicked = cast(s32)i }
         if dragging && (pointer.down || pointer.released) {
             left := ifx pointer.x < anchor_x then pointer.x else anchor_x; top := ifx pointer.y < anchor_y then pointer.y else anchor_y
@@ -112,8 +108,6 @@ Draw :: (session: Session, image: string, canvas: Rectangle, enabled: bool) {
             word.picked = bounds.x <= right && bounds.x + bounds.width >= left && bounds.y <= bottom && bounds.y + bounds.height >= top
             changed = true
         }
-        box: Box.Props; box.key = cast(u64)(5400100 + i); box.bounds = bounds
-        box.border = Color.{70, 150, 240, 220}; box.fill = ifx word.picked then Color.{70, 150, 240, 110} else Color.{0, 0, 0, 0}; Box.Draw(session, box)
     }
     if enabled && pointer.pressed {
         if clicked >= 0 && clicked == click_word && frame - click_frame <= 20 {
@@ -124,4 +118,11 @@ Draw :: (session: Session, image: string, canvas: Rectangle, enabled: bool) {
     }
     if pointer.released || !pointer.down { dragging = false }
     if changed { Selection() }
+}
+
+HitBounds :: (index: s32, shown: Rectangle) -> Rectangle {
+    word := words[index]
+    return .{shown.x + shown.width * cast(float32)word.x / 10000.0,
+            shown.y + shown.height * cast(float32)word.y / 10000.0,
+            shown.width * cast(float32)word.width / 10000.0, shown.height * cast(float32)word.height / 10000.0}
 }

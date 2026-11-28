@@ -257,6 +257,10 @@ class Client:
         for plain in blocks:
             whole.update(plain)
             size += len(plain)
+            # For a single short chunk, report a changed original before the
+            # native sealer rejects the mismatched content hash.
+            if not blobs and size < CHUNK and whole.hexdigest() != digest:
+                raise ValueError('Local original changed; refusing to sync corrupted bytes')
             sealed = entity_crypto.seal_chunk(self.owner.private, 'photos', digest, len(blobs), plain)
             blobs.append(dict(address=self.put('entity', sealed), size=len(sealed)))
         if whole.hexdigest() != digest:

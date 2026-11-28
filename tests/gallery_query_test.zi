@@ -161,7 +161,7 @@ Cases :: (lib: *Store.Library, oracle: *JSON.JsonDocument, package: string) -> b
         context: Context
         context.oracle = oracle; context.case = item; context.root = lib.root; context.package = package
         kind := Text(oracle, item, "kind")
-        context.allow = kind != "ui"
+        context.allow = true
         services: Gallery.QueryServices
         Services(*context, *services)
         request_node := JSON.JsonMember(oracle, item, "request")

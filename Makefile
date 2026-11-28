@@ -41,8 +41,11 @@ sync-transaction: build/liboqs/lib/liboqs.a
 	LDLIBS='$(abspath build/liboqs/lib/liboqs.a) -l:libsodium.so.23 -lm' $(ZIRAN) build --project $(PACKAGE_FLAGS) --root src --target=c --entry sync_transaction:main --exe -o build/sync-transaction src/sync_transaction.zi
 build bundle test: sync-transaction
 .PHONY: account-sign
-build/liboqs/lib/liboqs.a: Makefile ziran.lock $(wildcard ziran.local.toml)
+build/liboqs/lib/liboqs.a: Makefile ziran.lock
 	@set -e; source_dir=$$($(ZIRAN) pkg path liboqs $(PACKAGE_FLAGS)); \
+	if [ -f build/liboqs/CMakeCache.txt ] && ! grep -Fxq "CMAKE_HOME_DIRECTORY:INTERNAL=$$source_dir" build/liboqs/CMakeCache.txt; then \
+		cmake -E rm -f build/liboqs/CMakeCache.txt; \
+	fi; \
 	cmake -S "$$source_dir" -B build/liboqs -DCMAKE_BUILD_TYPE=MinSizeRel -DBUILD_SHARED_LIBS=OFF \
 	-DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=OFF -DOQS_DIST_BUILD=OFF \
 	-DOQS_OPT_TARGET=generic '-DOQS_MINIMAL_BUILD=SIG_ml_dsa_44' -DCMAKE_POSITION_INDEPENDENT_CODE=ON
@@ -178,7 +181,7 @@ build bundle test: access-sessions
 .PHONY: access-sessions
 PYTHON ?= build/venv/bin/python
 PREFIX ?= $(HOME)/.local
-PACKAGE_FLAGS := $(if $(wildcard ziran.local.toml),,--locked)
+PACKAGE_FLAGS := --locked
 
 # Headless Ziran unit tests. Integration and display tests have separate targets.
 ZTEST_SOURCES := $(filter-out tests/%_it_test.zi tests/%_gui_test.zi,$(wildcard tests/*_test.zi))
@@ -259,10 +262,9 @@ android-test-fixtures: account-sign recovery-crypto
 android-test-build: android android-test-fixtures
 	@set -e; kryon_source=$$($(ZIRAN) pkg path kryon $(PACKAGE_FLAGS)); \
 	ziran_source=$$($(ZIRAN) pkg path ziran $(PACKAGE_FLAGS)); \
-	raylib_source=$$($(ZIRAN) pkg path raylib $(PACKAGE_FLAGS)); \
 	oqs_source=$$($(ZIRAN) pkg path liboqs $(PACKAGE_FLAGS)); \
 	ANDROID_HOME="$${ANDROID_HOME:-$$HOME/Android/Sdk}" KRYON_DIR="$$kryon_source" \
-	ZIRAN_DIR="$$ziran_source" RAYLIB_DIR="$$raylib_source/src" PHOTOS_LIBOQS_SRC="$$oqs_source" \
+	ZIRAN_DIR="$$ziran_source" PHOTOS_LIBOQS_SRC="$$oqs_source" \
 	sh droid/gradlew -p droid assembleDebugAndroidTest
 android-gallery-test: android-test-build
 	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER YUE_DESKTOP_RECOVERY=0 $(PYTHON) tests/android_gallery.py
@@ -304,16 +306,13 @@ semantic-engine:
 semantic-models:
 	$(PYTHON) scripts/semantic-models.py
 photo-decoder:
-	@set -e; ziran_source=$$($(ZIRAN) pkg path ziran $(PACKAGE_FLAGS)); \
-	LDLIBS='-l:libheif.so.1 -l:libraw.so.23 -lgdk_pixbuf-2.0 -lgobject-2.0' "$$ziran_source/build/bin/ziran" build --root src --target=c --entry photo_decode:main --exe -o build/photo-decoder src/photo_decode.zi
+	LDLIBS='-l:libheif.so.1 -l:libraw.so.23 -lgdk_pixbuf-2.0 -lgobject-2.0' $(ZIRAN) build --project $(PACKAGE_FLAGS) --root src --target=c --entry photo_decode:main --exe -o build/photo-decoder src/photo_decode.zi
 video-editor:
 	$(ZIRAN) build --project $(PACKAGE_FLAGS) --root src --target=c --entry video_edit:main --exe -o build/video-editor src/video_edit.zi
 image-editor:
-	@set -e; ziran_source=$$($(ZIRAN) pkg path ziran $(PACKAGE_FLAGS)); \
-	LDLIBS='-lgdk_pixbuf-2.0 -lgobject-2.0' "$$ziran_source/build/bin/ziran" build --root src --target=c --entry image_edit:main --exe -o build/image-editor src/image_edit.zi
+	LDLIBS='-lgdk_pixbuf-2.0 -lgobject-2.0' $(ZIRAN) build --project $(PACKAGE_FLAGS) --root src --target=c --entry image_edit:main --exe -o build/image-editor src/image_edit.zi
 vault-auth:
-	@set -e; ziran_source=$$($(ZIRAN) pkg path ziran $(PACKAGE_FLAGS)); \
-	LDLIBS='-l:libsodium.so.23' "$$ziran_source/build/bin/ziran" build --root src --target=c --entry vault_auth:main --exe -o build/vault-auth src/vault_auth.zi
+	LDLIBS='-l:libsodium.so.23' $(ZIRAN) build --project $(PACKAGE_FLAGS) --root src --target=c --entry vault_auth:main --exe -o build/vault-auth src/vault_auth.zi
 library-query:
 	LDLIBS='-l:libsqlite3.so.0' $(ZIRAN) build --project $(PACKAGE_FLAGS) --root src --target=c --entry library_query:main --exe -o build/library-query src/library_query.zi
 build: original-importer library-editor image-editor video-editor vault-auth library-query photo-decoder semantic-engine text-engine face-engine qr-engine motion-engine

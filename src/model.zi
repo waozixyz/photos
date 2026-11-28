@@ -94,7 +94,7 @@ slide_valid_until: s64;
 slide_request: bool;
 slide_checking: bool;
 Selection :: struct { id: [65]u8 }
-Album :: struct { name: [513]u8; thumbnail: [4097]u8; count: s32; pinned: bool; archived: bool; smart: bool; place: bool; id: [65]u8; ignored: bool }
+Album :: struct { name: [513]u8; thumbnail: [4097]u8; count: s32; pinned: bool; archived: bool; hidden: bool; smart: bool; place: bool; id: [65]u8; ignored: bool; description: [1025]u8; filter: [513]u8 }
 person: [65]u8;
 person_name: [513]u8;
 person_birth: [11]u8;
@@ -185,6 +185,7 @@ album_description: [8193]u8;
 album_filter: [513]u8;
 album_pinned: bool;
 album_archived: bool;
+album_hidden: bool;
 album_place: bool;
 export_status: [1025]u8;
 export_continuous: bool;
@@ -193,10 +194,15 @@ semantic_enabled: bool;
 semantic_processing: bool;
 semantic_working: bool;
 view: string = "photos";
+calendar_day: s32;
 sort: string = "newest";
 large_type: s32;
 similar_id: [65]u8;
 album: [513]u8;
+target_album: [513]u8;
+cover_picking: bool;
+cover_return_view: string;
+cover_return_album: [513]u8;
 search: [513]u8;
 input: [4097]u8;
 message: [1025]u8;
@@ -220,6 +226,7 @@ queued_request: bool;
 queued_action: [32]u8;
 queued_id: [65]u8;
 queued_value: [8193]u8;
+queued_target_album: [513]u8;
 initialized: bool;
 next_refresh: s64;
 keeping_alive: bool;
@@ -257,6 +264,7 @@ Request :: (action: string = "query", id: string = "", value: string = "") {
     visual_revision += 1
     if loading || keeping_alive {
         Set(queued_action[:], action); Set(queued_id[:], id); Set(queued_value[:], value)
+        Set(queued_target_album[:], TextUntilNul(target_album[:]))
         queued_request = true
         // Once a user submits work, retain the ordinary pending-request UI
         // until its reserved transport is available.
@@ -278,8 +286,16 @@ SendRequest :: (action: string, id: string, value: string) {
     if action != "query" && !slide_request { offset = ifx selected >= 0 then feed_base + selected / 60 * 60 else feed_base; appending = false }
     out: Vec(u8)
     BuilderPrint(*out, "{\"gallery_format\":2,\"action\":"); Quoted(*out, action)
+        #if #defined(POSIX_THREADS) {
+        } else {
+            BuilderPrint(*out, ",\"calendar_day\":true")
+        }
     Property(*out, "view", view); Property(*out, "search", TextUntilNul(search[:]))
     Property(*out, "album", TextUntilNul(album[:])); Property(*out, "id", id); Property(*out, "value", value)
+    if target_album[0] != 0 && action != "query" && action != "open" {
+        Property(*out, "target_album", TextUntilNul(target_album[:]))
+        if editor == "" { target_album[0] = 0 }
+    }
     Property(*out, "person", TextUntilNul(person[:])); Property(*out, "people_mode", people_mode)
     Property(*out, "sort", sort)
     if view == "large" { Property(*out,"large_type",ifx large_type == 1 then "photos" else (ifx large_type == 2 then "videos" else "all")) }
@@ -470,7 +486,7 @@ Tick :: (window_focused: bool) {
                 if Number(json,0,"recovery_reset") == 1 {
                     CancelEditor(); Wipe(vault_token[:]); vault_unlocked = false
                     EnterAppLock()
-                    if !app_lock_enabled { app_locked = false; editor = ""; Request() }
+                    if !app_lock_enabled { app_locked = false; editor = ""; focused = false; Request() }
                     else { BeginEdit("app_lock_unlock","Unlock Photos","",AppLockHint()) }
                     Decode(json,0,"status",message[:]); return
                 }
@@ -535,7 +551,7 @@ Tick :: (window_focused: bool) {
             Decode(json, 0, "error", message[:])
             fresh_id: [65]u8; Decode(json, 0, "text_photo", fresh_id[:])
             if editor != "text" || selected < 0 || selected >= count { return }
-            if message[0] != 0 || TextUntilNul(fresh_id[:]) != TextUntilNul(photos[selected].id[:]) { TextDetection.Clear(); editor = ""; return }
+            if message[0] != 0 || TextUntilNul(fresh_id[:]) != TextUntilNul(photos[selected].id[:]) { TextDetection.Clear(); editor = ""; focused = false; return }
             if Lookup(json, 0, "text_words") >= 0 { TextDetection.LoadLanguages(json); TextDetection.Load(json); Decode(json, 0, "status", message[:]) }
             now = Clock.Milliseconds(); text_poll = now + 500; text_valid_until = now + 2500; return
         }
@@ -566,8 +582,8 @@ Tick :: (window_focused: bool) {
         if Lookup(json, 0, "video_job") >= 0 { Decode(json, 0, "video_job", video_job[:]); video_poll = Clock.Milliseconds() + 500 }
         if Lookup(json, 0, "saved_copy") >= 0 {
             saved: [65]u8; Decode(json, 0, "saved_copy", saved[:])
-            if saved[0] != 0 && (editor == "video" || editor == "video_trim") { editor = ""; edit_preview[0] = 0; edit_session[0] = 0 }
-            if saved[0] != 0 && editor == "collage" { Collage.Clear(); editor = "" }
+            if saved[0] != 0 && (editor == "video" || editor == "video_trim") { editor = ""; focused = false; edit_preview[0] = 0; edit_session[0] = 0 }
+            if saved[0] != 0 && editor == "collage" { Collage.Clear(); editor = ""; focused = false }
         }
         Decode(json, 0, "error", message[:]); if message[0] != 0 {
             if editor == "recovery_confirm" { editor = "recovery_password"; editor_title = "Recovery password" }
@@ -606,7 +622,7 @@ Tick :: (window_focused: bool) {
             }
         }
         if Lookup(json,0,"jump_offset") >= 0 { offset = Number(json,0,"jump_offset"); scroll = 0; selected = -1; appending = false; date_jumped = true }
-        if mutation { ClearSelection(); editor = ""; Wipe(recovery_path[:]); Wipe(recovery_secret[:]); Wipe(vault_first[:]) }
+        if mutation { ClearSelection(); editor = ""; focused = false; target_album[0] = 0; Wipe(recovery_path[:]); Wipe(recovery_secret[:]); Wipe(vault_first[:]) }
         initial := Lookup(json,0,"auto_selection")
         if initial >= 0 {
             ClearSelection(); date_jumped = false; auto_remove = false; at := Space(json,initial+1)
@@ -623,13 +639,15 @@ Tick :: (window_focused: bool) {
             fresh_view: [32]u8; Decode(json, 0, "view", fresh_view[:])
             for i: 0..cast(s32)18 { if View(i) == TextUntilNul(fresh_view[:]) { view = View(i) } }
         }
+        if Lookup(json, 0, "calendar_day") >= 0 { calendar_day = Number(json, 0, "calendar_day") }
         album_detail := Lookup(json, 0, "album_detail")
-        album_description[0] = 0; album_filter[0] = 0; album_pinned = false; album_archived = false; album_place = false
+        album_description[0] = 0; album_filter[0] = 0; album_pinned = false; album_archived = false; album_hidden = false; album_place = false
         if album_detail >= 0 {
             Decode(json, album_detail, "description", album_description[:])
             Decode(json, album_detail, "filter", album_filter[:])
             album_pinned = Number(json, album_detail, "pinned") > 0
             album_archived = Number(json, album_detail, "archived") > 0
+            album_hidden = Number(json, album_detail, "hidden") > 0
             album_place = Number(json, album_detail, "place") > 0
         }
         detail := Lookup(json, 0, "detail")
@@ -660,9 +678,12 @@ Tick :: (window_focused: bool) {
             empty: Album; if !VecPush(catalog, empty) { break }; item := *catalog[album_count]
             Decode(json, at, "name", item.name[:]); Decode(json, at, "thumbnail", item.thumbnail[:]); item.count = Number(json, at, "count")
             item.pinned = Number(json, at, "pinned") > 0; item.archived = Number(json, at, "archived") > 0
+            item.hidden = Number(json, at, "hidden") > 0
             item.smart = Number(json, at, "smart") > 0
             item.place = Number(json, at, "place") > 0
             Decode(json,at,"id",item.id[:]); item.ignored = Number(json,at,"ignored") > 0
+            Decode(json, at, "description", item.description[:])
+            Decode(json, at, "filter", item.filter[:])
             album_count += 1; at = Space(json, ValueEnd(json, at, 0)); if at >= 0 && at < cast(s32)json.count && json[at] == 44 { at = Space(json, at + 1) }
         }
         text: Vec(u8)
@@ -677,6 +698,8 @@ Tick :: (window_focused: bool) {
     if !loading && queued_request {
         action: [65]u8; identity: [65]u8; value: [8193]u8
         Set(action[:],TextUntilNul(queued_action[:])); Set(identity[:],TextUntilNul(queued_id[:])); Set(value[:],TextUntilNul(queued_value[:]))
+        if queued_target_album[0] != 0 { Set(target_album[:], TextUntilNul(queued_target_album[:])) }
+        queued_target_album[0] = 0
         queued_request = false; Wipe(queued_value[:]); SendRequest(TextUntilNul(action[:]), TextUntilNul(identity[:]), TextUntilNul(value[:]))
         Wipe(value[:]); return
     }
@@ -722,14 +745,14 @@ Navigate :: (target: string) {
     if loading { for i: 0..cast(s32)18 { if View(i) == target { queued_view = i } }; return }
     if view == "hidden" && target != "hidden" && vault_token[0] != 0 {
         for i: 0..cast(s32)18 { if View(i) == target { queued_view = i } }
-        vault_unlocked = false; selected = -1; ClearSelection(); editor = ""; Wipe(edit_value[:]); Wipe(vault_first[:]); Wipe(edit_preview[:])
+        vault_unlocked = false; selected = -1; ClearSelection(); editor = ""; focused = false; search_focused = false; Wipe(edit_value[:]); Wipe(vault_first[:]); Wipe(edit_preview[:])
         Request("vault_lock"); Wipe(vault_token[:]); return
     }
     Wipe(vault_first[:]); Wipe(recovery_secret[:]); Wipe(recovery_path[:]); if Secret() { Wipe(edit_value[:]) }
     if target == "map" { Map.Reset() }
     if target != "similar" { Wipe(similar_id[:]) }
-    date_jumped = false; lane_year = 0
-    ClearSelection(); editor = ""; view = target; appending = false; feed_base = 0; album[0] = 0; person[0] = 0; selected = -1; offset = 0; scroll = 0; Request()
+    date_jumped = false; lane_year = 0; cover_picking = false; target_album[0] = 0
+    ClearSelection(); editor = ""; focused = false; search_focused = false; view = target; appending = false; feed_base = 0; album[0] = 0; person[0] = 0; selected = -1; offset = 0; scroll = 0; Request()
 }
 BeginSlides :: (multiple: bool = false) {
     if loading || (multiple && slide_album_count == 0) { return }
@@ -869,6 +892,68 @@ Apply :: (action: string, value: string = "") {
     id := ifx selected >= 0 && selected < count then TextUntilNul(photos[selected].id[:]) else ""
     Request(action, id, value)
 }
+ApplyAlbum :: (action: string, target: string, value: string = "") {
+    if loading || target == "" { return }
+    Set(target_album[:], target)
+    Request(action, "", value)
+}
+BeginAlbumEdit :: (action: string, target: string, title: string, value: string, hint: string) {
+    Set(target_album[:], target)
+    BeginEdit(action, title, value, hint)
+}
+BeginAlbumSlideshow :: (target: string) {
+    if loading || target == "" { return }
+    VecClear(slide_albums); slide_album_count = 0
+    choice: SlideAlbum; Set(choice.name[:], target)
+    if VecPush(slide_albums, choice) { slide_album_count = 1; BeginSlides(true) }
+}
+BeginAlbumGuest :: (target: string) {
+    if loading || target == "" || view == "hidden" || view == "trash" { return }
+    StopPlayback(); StopSlides(); CancelEditor()
+    Set(target_album[:], target)
+    Request("guest_start", "", "album")
+}
+BeginCoverPick :: (target: string) {
+    if loading || target == "" { return }
+    cover_return_view = view
+    Set(cover_return_album[:], TextUntilNul(album[:]))
+    ClearSelection(); CancelEditor()
+    cover_picking = true
+    target_view := ifx view == "hidden" then "hidden" else "photos"
+    if view != target_view || TextUntilNul(album[:]) != target {
+        Set(album[:], target)
+        view = target_view; search[0] = 0; selected = -1; offset = 0; scroll = 0
+        Request()
+    }
+}
+PickCover :: (photo_id: string) {
+    if loading || !cover_picking { return }
+    target: [513]u8; Set(target[:], TextUntilNul(album[:]))
+    cover_picking = false
+    if cover_return_view != "" {
+        view = cover_return_view
+        Set(album[:], TextUntilNul(cover_return_album[:]))
+        offset = 0; scroll = 0; selected = -1
+    }
+    ApplyAlbum("album_cover", TextUntilNul(target[:]), photo_id)
+}
+CancelCoverPick :: () {
+    if !cover_picking { return }
+    cover_picking = false
+    if cover_return_view != "" && (cover_return_view != view || TextUntilNul(cover_return_album[:]) != TextUntilNul(album[:])) {
+        view = cover_return_view
+        Set(album[:], TextUntilNul(cover_return_album[:]))
+        offset = 0; scroll = 0; selected = -1
+        Request()
+    }
+}
+ConfirmAlbumDelete :: (trash_photos: bool = false) {
+    if loading || editor != "album_delete_confirm" { return }
+    target: [513]u8; Set(target[:], TextUntilNul(target_album[:]))
+    if target[0] == 0 { Set(target[:], TextUntilNul(album[:])) }
+    editor = ""; focused = false
+    ApplyAlbum("album_delete", TextUntilNul(target[:]), ifx trash_photos then "trash_photos" else "")
+}
 SaveEditor :: () {
     if loading && !app_lock_check_pending { return }
     if editor == "recovery_reset_path" {
@@ -976,6 +1061,12 @@ SaveEditor :: () {
         Request(ifx editor == "vault_confirm" then "vault_setup" else (ifx editor == "vault_change_confirm" then "vault_change" else "vault_unlock"), "", TextUntilNul(edit_value[:]))
         Wipe(vault_first[:]); Wipe(edit_value[:]); cursor = 0; anchor = 0; return
     }
+    if editor == "import" {
+        Set(input[:], TextUntilNul(edit_value[:]))
+        editor = ""; focused = false
+        Request("import", "", TextUntilNul(input[:]))
+        return
+    }
     Apply(editor, TextUntilNul(edit_value[:]))
 }
 Wipe :: (bytes: []u8) { for i: 0..cast(s32)bytes.count - 1 { bytes[i] = 0 } }
@@ -983,7 +1074,7 @@ PlaybackState :: () -> s32 { return Playback.State() }
 PlaybackPosition :: () -> s64 { return Playback.Position() }
 PlaybackDuration :: () -> s64 { return Playback.Duration() }
 Secret :: () -> bool { return StartsWithFoldASCII(editor, "vault_") || StartsWithFoldASCII(editor,"app_lock_") || (RecoveryResetEditor() && editor != "recovery_reset_path") || editor == "guest_exit" || editor == "recovery_password" || editor == "recovery_confirm" || editor == "recovery_restore_password" }
-CancelEditor :: () { TextDetection.Clear(); QRDetection.Clear(); Collage.Clear(); editor = ""; focused = false; Wipe(edit_value[:]); Wipe(vault_first[:]); Wipe(recovery_path[:]); Wipe(recovery_secret[:]) }
+CancelEditor :: () { TextDetection.Clear(); QRDetection.Clear(); Collage.Clear(); editor = ""; focused = false; target_album[0] = 0; Wipe(edit_value[:]); Wipe(vault_first[:]); Wipe(recovery_path[:]); Wipe(recovery_secret[:]) }
 RecoveryResetEditor :: () -> bool { return StartsWithFoldASCII(editor,"recovery_reset_") }
 BeginRecoveryReset :: (kind: s32) {
     if loading && !app_lock_check_pending { return }
@@ -1004,8 +1095,8 @@ ClearGuestDisplay :: () {
 ResetGuest :: () {
     ClearGuestDisplay(); ClearSelection(); CancelEditor(); Wipe(vault_token[:]); Wipe(vault_first[:]); vault_unlocked = false
     Map.Reset(); Wipe(memory_date[:]); lane_count = 0; lane_year = 0; people_count = 0
-    Wipe(search[:]); Wipe(input[:]); Wipe(album[:]); Wipe(person[:]); Wipe(summary[:]); Wipe(export_status[:]); Wipe(semantic_status[:]); Wipe(people_status[:])
-    queued_request = false; queued_view = -1; queued_action[0] = 0; queued_id[0] = 0; Wipe(queued_value[:]); appending = false
+    Wipe(search[:]); Wipe(input[:]); Wipe(album[:]); Wipe(target_album[:]); Wipe(cover_return_album[:]); Wipe(person[:]); Wipe(summary[:]); Wipe(export_status[:]); Wipe(semantic_status[:]); Wipe(people_status[:])
+    queued_request = false; queued_view = -1; queued_action[0] = 0; queued_id[0] = 0; queued_target_album[0] = 0; cover_picking = false; Wipe(queued_value[:]); appending = false
     collage_request = false; slide_request = false; text_request = false; qr_request = false; playback_request = false
     offset = 0; feed_base = 0; scroll = 0; view = "photos"; search_focused = false
     Wipe(app_lock_token[:])

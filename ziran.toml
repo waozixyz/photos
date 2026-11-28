@@ -1,27 +1,32 @@
 [package]
 name = "photos"
 tool = "kryon"
-entry = "src/app.zi"
+entry = "src/app.tsx"
 module_roots = ["src", "tests"]
-bridge_modules = ["app"]
+bridge_modules = ["app", "mobile_app"]
 
 [toolchain]
-git = "https://github.com/ziranlang/ziran.git"
-ref = "master"
+git = "https://git.waozi.xyz/ziranlang/ziran.git"
+ref = "ef3f600d0434282b0d994a46a171042362e6c4fc"
 
 [tool.kryon]
 default_profile = "desktop"
+entry = "src/app.tsx"
 
 [tool.kryon.profiles.desktop]
 backend = "desktop"
 library = "X11"
+assets = "assets"
 
 [tool.kryon.profiles.portable]
 backend = "desktop"
 codegen = "zx"
+assets = "assets"
 
 [tool.kryon.profiles.android]
 backend = "android"
+codegen = "c99"
+assets = "assets"
 
 [tool.kryon.android]
 package = "xyz.waozi.photos"
@@ -35,20 +40,21 @@ bin = "photos"
 [tool.kryon.install]
 profile = "desktop"
 name = "Photos"
+icon = "assets/photos.png"
 comment = "Private local photos synced with ThinkPad"
 categories = "Graphics;Photography;"
 
 [dependencies.kryon]
-git = "https://github.com/kryonlabs/kryon.git"
-ref = "master"
+git = "https://git.waozi.xyz/kryonlabs/kryon.git"
+ref = "6dd57498151ea2d0cb08db5f835aa2593aaef7e7"
 
 [dependencies.sqlite]
-git = "https://github.com/ziranlang/sqlite.git"
-ref = "master"
+git = "https://git.waozi.xyz/ziranlang/sqlite.git"
+ref = "29cc0a6fe390fc9a8a05e21daf894e85b128ca63"
 
 [dependencies.oqs]
-git = "https://github.com/ziranlang/oqs.git"
-ref = "master"
+git = "https://git.waozi.xyz/ziranlang/oqs.git"
+ref = "22d2ddbdc236796953c905a05a2cebf5ab1b4ff3"
 
 [dependencies.libsodium]
 git = "https://github.com/jedisct1/libsodium.git"
@@ -56,17 +62,17 @@ ref = "stable"
 source = true
 
 [dependencies.mesh_client]
-git = "https://github.com/ziranlang/mesh-client.git"
-ref = "c1ac6095d01bcfdd4c5ae49c4636aaf9a0303449"
+git = "https://git.waozi.xyz/ziranlang/mesh-client.git"
+ref = "57ea3dc3eb0065898e3e48e33f0105ec595db575"
 
 [dependencies.mingcute]
-git = "https://github.com/kryonlabs/mingcute.git"
-ref = "master"
+git = "https://git.waozi.xyz/kryonlabs/mingcute.git"
+ref = "5ae3707cd2848abe5ab3e96571cf0cfa9a247467"
 
 [dependencies.crypto]
-git = "https://github.com/ziranlang/crypto.git"
-ref = "master"
+git = "https://git.waozi.xyz/ziranlang/crypto.git"
+ref = "b650c1444b99a672d78b5c1a54f7026b345c1dfe"
 
 [dependencies.clip_tokenizer]
-git = "https://github.com/ziranlang/clip-tokenizer.git"
-ref = "master"
+git = "https://git.waozi.xyz/ziranlang/clip-tokenizer.git"
+ref = "96ef3ac6e342d786cbc150363bd70863e4840889"

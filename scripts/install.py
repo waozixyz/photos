@@ -145,7 +145,9 @@ def main():
         os.chmod(installed/(target+'.next'),0o755)
         os.replace(installed/(target+'.next'),installed/target)
     binary = repo/'build/photos-desktop'
-    if not binary.is_file():
+    binary_title = binary.with_suffix('.title')
+    binary_assets = binary.with_name(binary.name + '.assets')
+    if not binary.is_file() or not binary_title.is_file() or not binary_assets.is_dir():
         parser.error('Build Photos before installing')
     processor = repo/'build/image-editor/image_edit'
     if not processor.is_file():
@@ -195,6 +197,8 @@ def main():
     shutil.copyfile(binary,installed/'photos-desktop.next')
     os.chmod(installed/'photos-desktop.next',0o755)
     os.replace(installed/'photos-desktop.next',installed/'photos-desktop')
+    atomic(installed/'photos-desktop.title', binary_title.read_bytes())
+    shutil.copytree(binary_assets, installed/binary_assets.name, dirs_exist_ok=True)
     shutil.copyfile(processor,installed/'image_edit.next')
     os.chmod(installed/'image_edit.next',0o755)
     os.replace(installed/'image_edit.next',installed/'image_edit')

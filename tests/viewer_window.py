@@ -95,6 +95,14 @@ with tempfile.TemporaryDirectory() as directory:
                 raw = subprocess.check_output(['xprop', '-id', window, '_HARMONY_APP_STATE'], text=True)
                 return json.loads(ast.literal_eval(raw.split(' = ', 1)[1].strip())) if ' = ' in raw else {}
 
+            def control(key, portable_position):
+                if portable:
+                    return portable_position
+                item = wait(lambda: next((item for item in state().get('controls', [])
+                                          if item['control'] == str(key) and item['enabled']), None),
+                            f'Viewer control {key} did not become available')
+                return (int(item['x'] + item['width'] / 2), int(item['y'] + item['height'] / 2))
+
             def shoot(name):
                 path = output / name
                 subprocess.run(['import', '-window', window, str(path)], check=True, timeout=5)
@@ -105,9 +113,10 @@ with tempfile.TemporaryDirectory() as directory:
             wait(lambda:any(q.get('action')=='open' and q.get('id')==parent_id for q,r in calls), 'Photo did not open')
             time.sleep(.4)
             original_view = shoot('viewer-fit.png').crop((580,300,780,480))
-            click(545, 210); click(545, 210)
+            for _ in range(3):
+                click(*control(380, (646, 851)))
             if not portable:
-                wait(lambda: state().get('photo_zoom') == 2.25, 'Zoom controls did not magnify')
+                wait(lambda: state().get('photo_zoom') == 3.375, 'Zoom controls did not magnify')
             magnified = shoot('viewer-zoom.png').crop((580,300,780,480))
             assert ImageChops.difference(original_view, magnified).getbbox(), 'Magnification did not change pixels'
             xdo('mousemove', '--window', window, 700, 410); xdo('mousedown', 1); time.sleep(.15)
@@ -123,21 +132,21 @@ with tempfile.TemporaryDirectory() as directory:
             wheeled = shoot('viewer-wheel.png')
             assert max(abs(a-b) for a,b in zip(anchor,wheeled.getpixel((680,390)))) <= 3, 'Wheel zoom moved its anchor'
             if not portable:
-                wait(lambda: state().get('photo_zoom',0)>2.25, 'Mouse wheel did not zoom')
-            click(824,210)
+                wait(lambda: state().get('photo_zoom',0)>3.375, 'Mouse wheel did not zoom')
+            click(*control(382, (538, 851)))
             if not portable:
                 wait(lambda: state().get('photo_zoom')==1 and state().get('photo_center')==[.5,.5], 'Fit did not reset view')
             fitted = shoot('viewer-refit.png').crop((580,300,780,480))
             assert not ImageChops.difference(original_view,fitted).getbbox(), 'Fit did not restore original pixels'
-            click(960,210)
+            click(*control(383, (596, 851)))
             if not portable:
-                wait(lambda: abs(state().get('photo_zoom',0) - 5000/976)<.01, 'Large original was reduced or pixel size used the toolbar dimensions')
+                wait(lambda: abs(state().get('photo_zoom',0) - 5000/1148)<.01, 'Large original was reduced or pixel size used the toolbar dimensions')
             pixel_view = shoot('viewer-pixel-portable.png' if portable else 'viewer-pixel-native.png')
             for x, y in [(400,330), (500,390), (600,430), (700,340), (800,420), (900,350), (1000,410)]:
-                expected = image.getpixel((2500 + x - 680, 500 + y - 390))
+                expected = image.getpixel((2500 + x - 590, 500 + y - 446))
                 actual = pixel_view.getpixel((x,y))
                 assert max(abs(a-b) for a,b in zip(expected,actual)) <= 4, 'Pixel-size view used a reduced image'
-            click(1100,210)
+            click(*control(384, (688, 851)))
             if not portable:
                 wait(lambda: state().get('photo_expanded'), 'Expanded viewing did not open')
             expanded = shoot('viewer-expanded-portable.png' if portable else 'viewer-expanded-native.png')
@@ -148,9 +157,9 @@ with tempfile.TemporaryDirectory() as directory:
             time.sleep(.4)
             if not portable:
                 wait(lambda: state().get('photo_zoom')==1 and state().get('photo_expanded'), 'New photo did not reset expanded zoom')
-            click(800,845) # 1:1 uses the decoder's rotated 400 x 800 dimensions.
+            click(*control(383, (823, 848))) # 1:1 uses the decoder's rotated 400 x 800 dimensions.
             if not portable:
-                wait(lambda: abs(state().get('photo_zoom',0)-800/754)<.01, 'EXIF-oriented image dimensions were ignored')
+                wait(lambda: abs(state().get('photo_zoom',0)-800/762)<.01, 'EXIF-oriented image dimensions were ignored')
             xdo('key','Escape'); time.sleep(.3)
             if not portable:
                 wait(lambda: not state().get('photo_expanded') and state().get('selected',-1)>=0, 'Escape did not return to normal viewer')

@@ -1,10 +1,7 @@
-#import "kryon/drawing_props"
 #import "kryon/system_clipboard"
 // Only the active viewer owns QR payloads. They are never inspection properties.
 #import "kryon/session"
 #import "kryon/geometry"
-Image :: #import "kryon/image";
-Box :: #import "kryon/box";
 Input :: #import "kryon/tree_input";
 #import "std/json_scan"
 #import "std/text"
@@ -42,21 +39,24 @@ Load :: (json: string) {
 Selected :: () -> string { if chosen < 0 || chosen >= count || !active { return "" }; return TextUntilNul(codes[chosen].text[:]) }
 Move :: (delta: s32) { if count > 0 { chosen = (chosen+count+delta)%count } }
 Copy :: () -> bool { value := Selected(); return value.count > 0 && SystemClipboardSet(value) }
-Draw :: (session: Session, image: string, canvas: Rectangle, enabled: bool) {
-    if !active || width <= 0 || height <= 0 || canvas.width <= 0.0 || canvas.height <= 0.0 { return }
+PreviewBounds :: (canvas: Rectangle) -> Rectangle {
+    if !active || width <= 0 || height <= 0 || canvas.width <= 0.0 || canvas.height <= 0.0 { return .{} }
     scale := canvas.width/cast(float32)width
     if canvas.height/cast(float32)height < scale { scale = canvas.height/cast(float32)height }
-    shown := Rectangle.{canvas.x+(canvas.width-cast(float32)width*scale)/2.0,
+    return .{canvas.x+(canvas.width-cast(float32)width*scale)/2.0,
         canvas.y+(canvas.height-cast(float32)height*scale)/2.0,cast(float32)width*scale,cast(float32)height*scale}
-    props: Image.Props; props.key = 5500000; props.asset_path = image; props.alt_text = "Select a detected QR code in photo"; props.bounds = shown
-    props.fit = Image.ImageFit.ImageFitContain; Image.Draw(session,props)
+}
+
+UpdatePointer :: (session: Session, shown: Rectangle, enabled: bool) {
     pointer := Input.PointerSample(session)
     for i: 0..count-1 {
-        code := *codes[i]
-        bounds := Rectangle.{shown.x+shown.width*cast(float32)code.x/10000.0,shown.y+shown.height*cast(float32)code.y/10000.0,
-            shown.width*cast(float32)code.width/10000.0,shown.height*cast(float32)code.height/10000.0}
+        bounds := HitBounds(cast(s32)i, shown)
         if enabled && pointer.pressed && Input.PointInBounds(pointer.x,pointer.y,bounds) { chosen = cast(s32)i }
-        box: Box.Props; box.key = cast(u64)(5500100+i); box.bounds = bounds; box.border = Color.{70,150,240,220}
-        box.fill = ifx chosen == i then Color.{70,150,240,90} else Color.{0,0,0,0}; Box.Draw(session,box)
     }
+}
+
+HitBounds :: (index: s32, shown: Rectangle) -> Rectangle {
+    code := codes[index]
+    return .{shown.x+shown.width*cast(float32)code.x/10000.0,shown.y+shown.height*cast(float32)code.y/10000.0,
+            shown.width*cast(float32)code.width/10000.0,shown.height*cast(float32)code.height/10000.0}
 }

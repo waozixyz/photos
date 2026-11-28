@@ -35,11 +35,10 @@ OriginalResolution :: (path: string, width: s32, height: s32) -> bool {
     image: Image.Props; image.asset_path = path; dimensions := Image.ImageTextureFor(image)
     return width <= 0 || height <= 0 || cast(s64)dimensions.width * cast(s64)dimensions.height == cast(s64)width * cast(s64)height
 }
-Draw :: (session: Session, key: u64, path: string, alt: string, bounds: Rectangle) {
-    if path == "" || bounds.width <= 0.0 || bounds.height <= 0.0 { return }
-    image: Image.Props; image.key = key; image.asset_path = path; image.alt_text = alt; image.bounds = bounds
+ViewportImage :: (session: Session, image: Image.Props) -> Image.Props {
+    bounds := image.bounds
     dimensions := Image.ImageTextureFor(image)
-    if dimensions.width <= 0 || dimensions.height <= 0 { Image.Draw(session, image); return }
+    if dimensions.width <= 0 || dimensions.height <= 0 { return image }
     width := cast(float32)dimensions.width; height := cast(float32)dimensions.height
     fit_scale := bounds.width / width
     if bounds.height / height < fit_scale { fit_scale = bounds.height / height }
@@ -66,5 +65,5 @@ Draw :: (session: Session, key: u64, path: string, alt: string, bounds: Rectangl
     if pointer.released || !pointer.down { dragging = false }
     image.bounds = shown; image.fit = Image.ImageFit.ImageFitStretch
     image.source = .{center_x * width - visible_width / 2.0, center_y * height - visible_height / 2.0, visible_width, visible_height}
-    Image.Draw(session, image)
+    return image
 }

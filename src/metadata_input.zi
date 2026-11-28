@@ -12,9 +12,13 @@ Decimal :: (text: *u8, end: **u8) -> float64 #foreign glib "g_ascii_strtod";
 FormatDecimal :: (output: *u8, length: s32, value: float64) -> *u8 #foreign glib "g_ascii_dtostr";
 Format :: (value: float64, bytes: []u8) -> bool {
     if bytes.count < 64 || FormatDecimal(*bytes[0],cast(s32)bytes.count,value) == null { return false }
-    text := TextFromCString(*bytes[0]); fractional: bool
-    for byte: text { if byte == 46 || byte == 101 || byte == 69 { fractional = true } }
-    if !fractional { bytes[text.count] = 46; bytes[text.count+1] = 48; bytes[text.count+2] = 0 }
+    length: s32
+    {
+        text := TextFromCString(*bytes[0])
+        for byte: text { if byte == 46 || byte == 101 || byte == 69 { return true } }
+        length = cast(s32)text.count
+    }
+    bytes[length] = 46; bytes[length+1] = 48; bytes[length+2] = 0
     return true
 }
 

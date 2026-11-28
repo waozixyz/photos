@@ -15,7 +15,8 @@
         "filter",
         "auto_people",
         "entity",
-        "record"
+        "record",
+        "hidden"
       ],
       "rows": [
         {
@@ -28,6 +29,7 @@
           "dirty": 1,
           "entity": "0123456789abcdef0123456789abcdef",
           "filter": "tag:fixture",
+          "hidden": 0,
           "id": "c49255fdfc524508a0b1f0695ed7afd2ceeafe3d95d16eb6a015f2ad935b9fb4",
           "name": "Fixture album",
           "pinned": 1,
@@ -44,6 +46,7 @@
           "dirty": 1,
           "entity": "",
           "filter": "",
+          "hidden": 0,
           "id": "83d6ecbb59b72e391b681791b33ccf26434f5e2579991c5a253bf6b229bb0dfc",
           "name": "Imported only",
           "pinned": 0,
@@ -465,6 +468,7 @@
         "dirty",
         "filter",
         "auto_people",
+        "hidden",
         "entity",
         "record"
       ],
@@ -479,6 +483,7 @@
           "dirty": 1,
           "entity": "",
           "filter": "",
+          "hidden": 0,
           "id": "83d6ecbb59b72e391b681791b33ccf26434f5e2579991c5a253bf6b229bb0dfc",
           "name": "Imported only",
           "pinned": 0,
@@ -495,6 +500,7 @@
           "dirty": 1,
           "entity": "",
           "filter": "",
+          "hidden": 0,
           "id": "c49255fdfc524508a0b1f0695ed7afd2ceeafe3d95d16eb6a015f2ad935b9fb4",
           "name": "Fixture album",
           "pinned": 1,

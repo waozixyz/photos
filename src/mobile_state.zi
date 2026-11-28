@@ -1,0 +1,89 @@
+#import "std/byte_text_linux"
+#import "std/text_buffer"
+Headings :: #import "day_heading";
+Media :: #import "mobile_media";
+Gesture :: #import "mobile_viewer";
+Theme :: #import "kryon/SystemTheme";
+Host :: #import "kryon/pixmap_typefaces_android";
+Font :: #import "kryon/font_metrics";
+JNI :: #import "kryon/AndroidJni";
+
+scroll: s32; settings: bool; theme: s32 = -1;
+last_view: [16]u8; last_album: [32]u8; last_page: s32 = -1; more_generation: s64 = -1;
+last_selected: s64 = -1;
+font_ready: bool;
+gesture: Gesture.State;
+password: [1025]u8; password_cursor: s32; password_anchor: s32; password_focused: bool;
+// Grid geometry for the loaded items, rebuilt every frame in content units.
+tile_x: [480]float32; tile_y: [480]float32; header: [480]bool; header_y: [480]float32;
+day_label: [480][128]u8;
+labels_generation: s64 = -1; labels_count: s32 = -1;
+labels_today: [16]u8; labels_locale: [32]u8;
+ClearPassword :: () {
+    for i: 0..1024 { password[i] = 0 }
+    password_cursor = 0; password_anchor = 0; password_focused = false
+}
+
+// Ente's colors: black (or white) canvas, near-white (or black) text and its
+// green accent, following the phone's dark mode. The viewer is always dark.
+Pack :: (red: s32, green: s32, blue: s32) -> u32 { return (cast(u32)red << 24) | (cast(u32)green << 16) | (cast(u32)blue << 8) | 255 }
+EntePalette :: (dark: bool) -> Theme.SystemPalette {
+    palette := Theme.SystemPaletteFallback(dark)
+    if dark {
+        palette.background = Pack(0,0,0); palette.base = Pack(22,22,22); palette.text = Pack(255,255,255); palette.border = Pack(38,38,38)
+    } else {
+        palette.background = Pack(255,255,255); palette.base = Pack(245,245,245); palette.text = Pack(0,0,0); palette.border = Pack(224,224,224)
+    }
+    palette.selected = Pack(29,185,84)
+    return palette
+}
+Put :: (out: []u8, at: *s32, text: string) {
+    for byte: text { if at.* < cast(s32)out.count - 1 { out[at.*] = byte; at.* += 1 } }
+    out[at.*] = 0
+}
+PutNumber :: (out: []u8, at: *s32, value: s64) {
+    digits: [24]u8; count: s32; rest := value
+    while true { digits[count] = cast(u8)(48 + rest % 10); count += 1; rest /= 10; if rest == 0 { break } }
+    while count > 0 { count -= 1; if at.* < cast(s32)out.count - 1 { out[at.*] = digits[count]; at.* += 1 } }
+    out[at.*] = 0
+}
+DayLabel :: (date: string, out: []u8) {
+    heading := Headings.DayHeading(Headings.DayNumber(date), Headings.DayNumber(TextFromCString(*Media.today[0])), TextFromCString(*Media.locale[0]))
+    Copy(out, heading)
+    Headings.Release(heading)
+}
+Same :: (a: *u8, b: *u8) -> bool { return TextFromCString(a) == TextFromCString(b) }
+Copy :: (out: []u8, text: string) { at: s32; Put(out, *at, text) }
+Clock :: #import "kryon/ClockLinux";
+
+PrepareTypeface :: () {
+    if !font_ready || !Host.SelectTypeface("ui") {
+        // Android can replace the graphics context after an OS dialog or
+        // background transition. The host then releases its font textures.
+        font_ready=Media.typeface[0]!=0 && Host.LoadTypefaceFile("ui",TextFromCString(*Media.typeface[0]),null,0)
+        if !font_ready { font_ready=Host.LoadSystemTypeface("ui") }
+        if font_ready { unused Host.SelectTypeface("ui") }
+    }
+    ReportTypeface()
+}
+
+#if #defined(PHOTOS_VERIFY) {
+    ReportTypeface :: () {
+        proof: JNI.AndroidJniSession
+        if font_ready && JNI.AndroidJniAttachCurrent(*proof)!=0 {
+            check:=JNI.AndroidJniMethod(*proof,"onTypefaceChecked","(I)V")
+            if check!=null {
+                args: [1]JNI.JniValue; args[0].integer=Font.MeasureGlyphWidth("写真",24,"ui")
+                proof.env.functions.CallVoidMethodA(proof.env,proof.activity,check,*args[0])
+            }
+            JNI.AndroidJniDetachCurrent(*proof)
+        }
+    }
+} else {
+    ReportTypeface :: () {}
+}
+
+Now :: () -> s64 { return Clock.Milliseconds() }
+Zero1025u8 :: () -> [1025]u8 { value: [1025]u8; return value }
+Zero256u8 :: () -> [256]u8 { value: [256]u8; return value }
+Zero128u8 :: () -> [128]u8 { value: [128]u8; return value }

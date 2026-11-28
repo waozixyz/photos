@@ -4,23 +4,19 @@ Test :: #import "sync_crypto_test";
 Oqs :: #import "oqs/Oqs";
 using Vectors :: #import "std/vec";
 
-main :: () -> s32 {
-    public: Vec(u8); secret: Vec(u8); plain: Vec(u8); signature: Vec(u8); out: Vec(u8)
-    defer { Wire.ClearOutput(*secret); Wire.ClearOutput(*out) }
-    if !Test.Expect(Test.Fixture("account-public.bin",*public) && Test.Fixture("account-secret.bin",*secret) &&
-        Test.Fixture("account-signature.bin",*signature) && Test.Fixture("plain.bin",*plain), "Python ML-DSA fixtures") { return 1 }
-    pk := VecSlice(public,0,public.count); sk := VecSlice(secret,0,secret.count)
-    p := VecSlice(plain,0,plain.count); proof := VecSlice(signature,0,signature.count)
+CheckAccount :: (pk: []u8, sk: []u8, p: []u8, proof: []u8) -> s32 {
+    out: Vec(u8)
+    defer { Wire.ClearOutput(*out) }
     if !Test.Expect(Crypto.AccountVerify(pk,p,proof) && Crypto.AccountSign(sk,p,*out) && out.count==2420 &&
         Crypto.AccountVerify(pk,p,VecSlice(out,0,out.count)) && Test.Save("account",*out), "Python/Ziran ML-DSA interoperability") { return 1 }
     for mode: 0..2 {
-        public[0] ^= ifx mode==0 then cast(u8)1 else cast(u8)0
-        plain[0] ^= ifx mode==1 then cast(u8)1 else cast(u8)0
-        signature[signature.count-1] ^= ifx mode==2 then cast(u8)1 else cast(u8)0
+        pk[0] ^= ifx mode==0 then cast(u8)1 else cast(u8)0
+        p[0] ^= ifx mode==1 then cast(u8)1 else cast(u8)0
+        proof[proof.count-1] ^= ifx mode==2 then cast(u8)1 else cast(u8)0
         failed := !Crypto.AccountVerify(pk,p,proof)
-        public[0] ^= ifx mode==0 then cast(u8)1 else cast(u8)0
-        plain[0] ^= ifx mode==1 then cast(u8)1 else cast(u8)0
-        signature[signature.count-1] ^= ifx mode==2 then cast(u8)1 else cast(u8)0
+        pk[0] ^= ifx mode==0 then cast(u8)1 else cast(u8)0
+        p[0] ^= ifx mode==1 then cast(u8)1 else cast(u8)0
+        proof[proof.count-1] ^= ifx mode==2 then cast(u8)1 else cast(u8)0
         if !Test.Expect(failed, "altered public/message/signature fails") { return 1 }
     }
     largeKey: [2561]u8; largePublic: [1313]u8; largeProof: [2421]u8
@@ -35,5 +31,20 @@ main :: () -> s32 {
         Crypto.AccountVerify(pk,VecSlice(maximum,0,1048576),VecSlice(out,0,out.count)) &&
         !Crypto.AccountVerify(pk,VecSlice(maximum,0,1048577),proof) &&
         !Crypto.AccountSign(sk,VecSlice(maximum,0,1048577),*out) && Test.Wiped(*out), "message limit and failure wiping") { return 1 }
-    print("account_sign: local tests passed\n"); return 0
+    return 0
+}
+
+main :: () -> s32 {
+    public: Vec(u8); secret: Vec(u8); plain: Vec(u8); signature: Vec(u8)
+    defer { Wire.ClearOutput(*secret) }
+    if !Test.Expect(Test.Fixture("account-public.bin",*public) && Test.Fixture("account-secret.bin",*secret) &&
+        Test.Fixture("account-signature.bin",*signature) && Test.Fixture("plain.bin",*plain), "Python ML-DSA fixtures") { return 1 }
+    result: s32
+    {
+        pk := VecSlice(public,0,public.count); sk := VecSlice(secret,0,secret.count)
+        text := VecSlice(plain,0,plain.count); proof := VecSlice(signature,0,signature.count)
+        result = CheckAccount(pk, sk, text, proof)
+    }
+    if result == 0 { print("account_sign: local tests passed\n") }
+    return result
 }

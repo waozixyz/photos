@@ -67,7 +67,7 @@ Mutate :: (database: *void, action: string, name: string, value: string, search:
     } else if action == "cover" {
         if smart { return "Smart albums use the newest matching photo as their cover" }
         if value != "" {
-            if SqlitePrepareText(database,"SELECT 1 FROM photos WHERE id=?1 AND hidden=0 AND trashed=0 AND EXISTS(SELECT 1 FROM json_each(photos.albums) WHERE value=?2)",-1,*statement,null) != SQLITE_OK { return "Cannot check the album cover" }
+            if SqlitePrepareText(database,"SELECT 1 FROM photos WHERE id=?1 AND trashed=0 AND (hidden=0 OR EXISTS(SELECT 1 FROM albums a WHERE a.name=?2 AND a.hidden=1 AND a.deleted=0)) AND EXISTS(SELECT 1 FROM json_each(photos.albums) WHERE value=?2)",-1,*statement,null) != SQLITE_OK { return "Cannot check the album cover" }
             valid := SqliteBindTextString(statement,1,value,cast(s32)value.count) == SQLITE_OK && SqliteBindTextString(statement,2,name,cast(s32)name.count) == SQLITE_OK && SqliteStep(statement) == SQLITE_ROW
             unused SqliteFinalize(statement); statement = null
             if !valid { return "Choose a visible photo in this album for its cover" }
@@ -86,7 +86,9 @@ Mutate :: (database: *void, action: string, name: string, value: string, search:
             if found == SQLITE_ROW { return "Only an album with no photos can be deleted" }
             if found != SQLITE_DONE { return "Cannot check album members" }
         }
-        sql = "UPDATE albums SET deleted=1,updated=max(updated+0.000001,?2),dirty=1 WHERE id=?3"
+        sql = "UPDATE albums SET deleted=1,cover='',updated=max(updated+0.000001,?2),dirty=1 WHERE id=?3"
+    } else if action == "delete" {
+        sql = "UPDATE albums SET deleted=1,cover='',updated=max(updated+0.000001,?2),dirty=1 WHERE id=?3"
     } else if action == "filter" || action == "smart_create" {
         if action == "filter" && !smart { return "Create a smart album to save a search" }
         replacement = rules; bindValue = true
@@ -109,6 +111,41 @@ Mutate :: (database: *void, action: string, name: string, value: string, search:
         SqliteBindTextString(statement,3,TextFromCString(*id[0]),64) == SQLITE_OK && SqliteStep(statement) == SQLITE_DONE && SqliteChanges(database) == 1
     unused SqliteFinalize(statement); statement = null
     if !valid { return "Cannot save the album edit" }
+    if action == "delete" {
+        if smart { return "" }
+        auto_path: Vec(u8); BuilderPrint(*auto_path,"$.auto_albums.%",TextFromCString(*id[0]))
+        auto_text := BuilderFinish(auto_path)
+        sql = "UPDATE photos SET albums=(SELECT json_group_array(value) FROM (SELECT value FROM json_each(photos.albums) WHERE value<>?1 ORDER BY value)),edits=json_set(CASE WHEN ?2='' THEN edits ELSE json_remove(edits,?2) END,'$.removed_albums',json((SELECT json_group_array(value) FROM (SELECT value FROM json_each(edits,'$.removed_albums') UNION SELECT ?1 ORDER BY value)))),updated=max(updated+0.000001,?3),dirty=1 WHERE EXISTS(SELECT 1 FROM json_each(photos.albums) WHERE value=?1)"
+        if SqlitePrepareText(database,sql,-1,*statement,null) != SQLITE_OK { return "Cannot remove album from photos" }
+        ok := SqliteBindTextString(statement,1,name,cast(s32)name.count) == SQLITE_OK && SqliteBindTextString(statement,2,auto_text,cast(s32)auto_text.count) == SQLITE_OK && SqliteBindDouble(statement,3,now) == SQLITE_OK && SqliteStep(statement) == SQLITE_DONE
+        unused SqliteFinalize(statement); statement = null
+        if !ok { return "Cannot remove album from photos" }
+        if name != "Unsorted" {
+            if SqlitePrepareText(database,"SELECT 1 FROM photos WHERE trashed=0 AND json_array_length(albums)=0 LIMIT 1",-1,*statement,null) != SQLITE_OK { return "Cannot check unsorted photos" }
+            has_unsorted := SqliteStep(statement) == SQLITE_ROW
+            unused SqliteFinalize(statement); statement = null
+            if has_unsorted {
+                if SqlitePrepareText(database,"SELECT id,deleted FROM albums WHERE name='Unsorted'",-1,*statement,null) != SQLITE_OK { return "Cannot prepare Unsorted album" }
+                st := SqliteStep(statement)
+                exists_unsorted := st == SQLITE_ROW
+                deleted_unsorted := exists_unsorted && SqliteColumnInt(statement,1) != 0
+                unused SqliteFinalize(statement); statement = null
+                if !exists_unsorted {
+                    err := Create(database,"Unsorted",now)
+                    if err != "" { return err }
+                } else if deleted_unsorted {
+                    if SqlitePrepareText(database,"UPDATE albums SET deleted=0,updated=max(updated+0.000001,?1),dirty=1 WHERE name='Unsorted'",-1,*statement,null) != SQLITE_OK { return "Cannot restore Unsorted album" }
+                    restored := SqliteBindDouble(statement,1,now) == SQLITE_OK && SqliteStep(statement) == SQLITE_DONE
+                    unused SqliteFinalize(statement); statement = null
+                    if !restored { return "Cannot restore Unsorted album" }
+                }
+                if SqlitePrepareText(database,"UPDATE photos SET albums='[\"Unsorted\"]',edits=json_set(edits,'$.removed_albums',json((SELECT json_group_array(value) FROM (SELECT value FROM json_each(edits,'$.removed_albums') WHERE value<>'Unsorted' ORDER BY value)))),updated=max(updated+0.000001,?1),dirty=1 WHERE trashed=0 AND json_array_length(albums)=0",-1,*statement,null) != SQLITE_OK { return "Cannot move photos to Unsorted" }
+                defer { unused SqliteFinalize(statement) }
+                if SqliteBindDouble(statement,1,now) != SQLITE_OK || SqliteStep(statement) != SQLITE_DONE { return "Cannot move photos to Unsorted" }
+            }
+        }
+        return ""
+    }
     if action != "rename" { return "" }
     sql = "UPDATE photos SET albums=(SELECT json_group_array(value) FROM (SELECT value FROM json_each(photos.albums) WHERE value<>?1 UNION SELECT ?2 ORDER BY value)),edits=json_set(edits,'$.removed_albums',json((SELECT json_group_array(value) FROM (SELECT value FROM json_each(edits,'$.removed_albums') WHERE value<>?2 UNION SELECT ?1 ORDER BY value)))),updated=max(updated+0.000001,?3),dirty=1 WHERE EXISTS(SELECT 1 FROM json_each(photos.albums) WHERE value=?1)"
     if SqlitePrepareText(database,sql,-1,*statement,null) != SQLITE_OK { return "Cannot migrate album members" }

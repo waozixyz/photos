@@ -114,13 +114,16 @@ ReadPrivate :: (path: string, out: *Vec(u8)) -> bool {
     if !input.valid { return false }; defer { unused Files.CloseFile(input) }
     count:=Files.FileSize(input)
     if count<2 || count>65536 || !Wire.PrepareOutput(out,count) { return false }
-    buffer:=Wire.OutputBytes(out); at: s64
-    while at<count {
-        amount:=Files.ReadAt(input,buffer[at:],at)
-        if amount<=0 { Wire.ClearOutput(out); return false }; at+=amount
+    at: s64
+    {
+        buffer:=Wire.OutputBytes(out)
+        while at<count {
+            amount:=Files.ReadAt(input,buffer[at:],at)
+            if amount<=0 { break }; at+=amount
+        }
     }
     extra: [1]u8
-    if Files.ReadAt(input,extra[:],count)!=0 { Wire.ClearOutput(out); return false }
+    if at!=count || Files.ReadAt(input,extra[:],count)!=0 { Wire.ClearOutput(out); return false }
     return true
 }
 CreatePrivate :: (path: string, data: []u8) -> bool {
@@ -146,6 +149,44 @@ CreatePrivate :: (path: string, data: []u8) -> bool {
     // A concurrent opener's identity is authoritative; never replace it.
     return synced && closed && (Files.RenameNoReplace(temporary,path) || Files.PathExists(path))
 }
+ParseIdentity :: (client: *SyncClient, bytes: []u8) -> string {
+    json:=TextFromBytes(bytes)
+    names: [3]string=.{"content_key","public","private"}; positions: [3]s32
+    if !Document(json,names[:],positions[:]) || !HexField(json,positions[0],client.key[:]) {
+        return "Invalid Photos content key; existing keys were preserved"
+    }
+    if positions[1]>=0 || positions[2]>=0 {
+        public: [1312]u8; private: [2560]u8
+        defer { Native.Clear(private[:]) }
+        if !HexField(json,positions[1],public[:]) || !HexField(json,positions[2],private[:]) {
+            return "Invalid Photos account identity; existing keys were preserved"
+        }
+        legacy,error:=Owner.FromKeys(public[:],private[:])
+        defer { Owner.Clear(*legacy) }
+        if error!="" { return "Invalid Photos account identity; existing keys were preserved" }
+        if TextUntilNul(legacy.account_id[:])!=TextUntilNul(client.owner.account_id[:]) { client.legacy=legacy }
+    }
+    return ""
+}
+ParseDevice :: (client: *SyncClient, bytes: []u8) -> string {
+    device:=TextFromBytes(bytes)
+    deviceNames: [2]string=.{"key","client"}; devicePositions: [2]s32
+    if !Document(device,deviceNames[:],devicePositions[:]) || !HexField(device,devicePositions[0],client.device_key[:]) {
+        return "Invalid Photos device identity; existing keys were preserved"
+    }
+    count:=ReadStringText(device,devicePositions[1],client.client_id[:])
+    if count<1 || count>128 { return "Invalid Photos device identity; existing keys were preserved" }
+    for byte: client.client_id[:count] {
+        if byte<33 || byte>126 || byte==34 || byte==92 { return "Invalid Photos device identity; existing keys were preserved" }
+    }
+    client.client_count=count
+    id: [32]u8
+    if !Native.DevicePublic(client.device_key[:],client.device_public[:]) ||
+        !Native.Digest(client.device_public[:],id[:]) || !Hex(id[:],client.device_id[:]) {
+        return "Invalid Photos device identity; existing keys were preserved"
+    }
+    return ""
+}
 LoadIdentity :: (client: *SyncClient) -> string {
     identityPath: Vec(u8); deviceName: Vec(u8)
     BuilderPrint(*identityPath,"%/private/identity.json",client.library.root)
@@ -164,23 +205,9 @@ LoadIdentity :: (client: *SyncClient) -> string {
         Wire.ClearOutput(*generated)
     }
     if !ReadPrivate(path,*input) { return "Invalid Photos content key; existing keys were preserved" }
-    json:=TextFromBytes(Wire.OutputBytes(*input))
-    names: [3]string=.{"content_key","public","private"}; positions: [3]s32
-    if !Document(json,names[:],positions[:]) || !HexField(json,positions[0],client.key[:]) {
-        return "Invalid Photos content key; existing keys were preserved"
-    }
-    if positions[1]>=0 || positions[2]>=0 {
-        public: [1312]u8; private: [2560]u8
-        defer { Native.Clear(private[:]) }
-        if !HexField(json,positions[1],public[:]) || !HexField(json,positions[2],private[:]) {
-            return "Invalid Photos account identity; existing keys were preserved"
-        }
-        legacy,error:=Owner.FromKeys(public[:],private[:])
-        defer { Owner.Clear(*legacy) }
-        if error!="" { return "Invalid Photos account identity; existing keys were preserved" }
-        if TextUntilNul(legacy.account_id[:])!=TextUntilNul(client.owner.account_id[:]) { client.legacy=legacy }
-    }
+    error:=ParseIdentity(client,Wire.OutputBytes(*input))
     Wire.ClearOutput(*input)
+    if error!="" { return error }
     if !Files.PathExists(devicePath) {
         seed: [32]u8; random: [12]u8; encoded: [65]u8; suffix: [25]u8
         defer { Native.Clear(seed[:]); Native.Clear(encoded[:]) }
@@ -191,23 +218,7 @@ LoadIdentity :: (client: *SyncClient) -> string {
         if !CreatePrivate(devicePath,Wire.OutputBytes(*generated)) { return "Could not save Photos device identity; existing keys were preserved" }
     }
     if !ReadPrivate(devicePath,*input) { return "Invalid Photos device identity; existing keys were preserved" }
-    device:=TextFromBytes(Wire.OutputBytes(*input))
-    deviceNames: [2]string=.{"key","client"}; devicePositions: [2]s32
-    if !Document(device,deviceNames[:],devicePositions[:]) || !HexField(device,devicePositions[0],client.device_key[:]) {
-        return "Invalid Photos device identity; existing keys were preserved"
-    }
-    count:=ReadStringText(device,devicePositions[1],client.client_id[:])
-    if count<1 || count>128 { return "Invalid Photos device identity; existing keys were preserved" }
-    for byte: client.client_id[:count] {
-        if byte<33 || byte>126 || byte==34 || byte==92 { return "Invalid Photos device identity; existing keys were preserved" }
-    }
-    client.client_count=count
-    id: [32]u8
-    if !Native.DevicePublic(client.device_key[:],client.device_public[:]) ||
-        !Native.Digest(client.device_public[:],id[:]) || !Hex(id[:],client.device_id[:]) {
-        return "Invalid Photos device identity; existing keys were preserved"
-    }
-    return ""
+    return ParseDevice(client,Wire.OutputBytes(*input))
 }
 NodeFor :: (client: *SyncClient, legacy: bool) -> s64 { return ifx legacy && client.legacy.valid then 1 else 0 }
 AccountFor :: (client: *SyncClient, legacy: bool) -> *Owner.OwnerAccount {
@@ -220,6 +231,15 @@ Bearer :: (token: []u8,out: *Vec(u8)) -> bool {
         Wire.ClearOutput(out); return false
     }
     return true
+}
+ReadLoginToken :: (body: []u8, token: *Vec(u8)) -> s32 {
+    names: [1]string=.{"auth_token"}; positions: [1]s32
+    json:=TextFromBytes(body)
+    if !Document(json,names[:],positions[:]) || !Wire.PrepareOutput(token,8185) { return 0 }
+    bytes:=Wire.OutputBytes(token); count:=ReadStringText(json,positions[0],bytes)
+    if count<1 || count>8184 { return 0 }
+    for byte: bytes[:count] { if byte<32 || byte>126 { return 0 } }
+    return count
 }
 Raw :: (client: *SyncClient, node: s64, path: string, method: u8, body: []u8,
     headers: []Http.HttpHeader, limit: s64) -> Frames.SyncResponse, string {
@@ -237,6 +257,19 @@ CheckNode :: (client: *SyncClient, node: s64) -> string {
     defer { Transport.ClearResponse(*response) }
     return error
 }
+PostLogin :: (client: *SyncClient, node: s64, account: string, body: []u8, signature: []u8) -> Frames.SyncResponse,string {
+    headers: [3]Http.HttpHeader
+    headers[0].name="Content-Type"; headers[0].value="application/json"
+    headers[1].name="X-Daochi-User"; headers[1].value=account
+    headers[2].name="X-Daochi-Signature"; headers[2].value=TextFromBytes(signature)
+    return Raw(client,node,"/api/v1/sync/login",2,body,headers[:],1048576)
+}
+PostRegistration :: (client: *SyncClient, node: s64, body: []u8, bearer: []u8) -> Frames.SyncResponse,string {
+    headers: [2]Http.HttpHeader
+    headers[0].name="Content-Type"; headers[0].value="application/json"
+    headers[1].name="Authorization"; headers[1].value=TextFromBytes(bearer)
+    return Raw(client,node,"/api/v1/account/devices",2,body,headers[:],1048576)
+}
 Login :: (client: *SyncClient, legacy: bool) -> string {
     node:=NodeFor(client,legacy); owner:=AccountFor(client,legacy)
     Wire.ClearOutput(*client.tokens[node])
@@ -251,32 +284,20 @@ Login :: (client: *SyncClient, legacy: bool) -> string {
     defer { Wire.ClearOutput(*body); Wire.ClearOutput(*signature); Wire.ClearOutput(*bearer); Wire.ClearOutput(*token) }
     if !Account.LoginRequest(owner.public_key[:],owner.private_key[:],TextFromBytes(client.client_id[:client.client_count]),
         TextFromBytes(challenge.body),*body,*signature) { return "Invalid local node authentication challenge" }
-    headers: [3]Http.HttpHeader
-    headers[0].name="Content-Type"; headers[0].value="application/json"
-    headers[1].name="X-Daochi-User"; headers[1].value=TextUntilNul(owner.account_id[:])
-    headers[2].name="X-Daochi-Signature"; headers[2].value=TextFromBytes(Wire.OutputBytes(*signature))
-    response,loginError:=Raw(client,node,"/api/v1/sync/login",2,Wire.OutputBytes(*body),headers[:],1048576)
+    response,loginError:=PostLogin(client,node,TextUntilNul(owner.account_id[:]),Wire.OutputBytes(*body),Wire.OutputBytes(*signature))
     defer { Transport.ClearResponse(*response) }
     if loginError!="" { return loginError }
-    names: [1]string=.{"auth_token"}; positions: [1]s32
-    json:=TextFromBytes(response.body)
-    if !Document(json,names[:],positions[:]) || !Wire.PrepareOutput(*token,8185) { return "Invalid local node authentication token" }
-    tokenBytes:=Wire.OutputBytes(*token); count:=ReadStringText(json,positions[0],tokenBytes)
-    if count<1 || count>8184 { return "Invalid local node authentication token" }
-    for byte: tokenBytes[:count] { if byte<32 || byte>126 { return "Invalid local node authentication token" } }
+    count:=ReadLoginToken(response.body,*token)
+    if count==0 { return "Invalid local node authentication token" }
     unused VecResize(token,cast(s64)count)
     if !Bearer(Wire.OutputBytes(*token),*bearer) { return "Could not retain Photos authentication" }
     if !Account.RegistrationRequest(owner.public_key[:],owner.private_key[:],client.device_key[:],
         TextFromBytes(client.client_id[:client.client_count]),Clock.UnixNow(),*body) { return "Could not sign Photos device registration" }
-    registrationHeaders: [2]Http.HttpHeader
-    registrationHeaders[0]=headers[0]; registrationHeaders[1].name="Authorization"
-    registrationHeaders[1].value=TextFromBytes(Wire.OutputBytes(*bearer))
-    registration,registrationError:=Raw(client,node,"/api/v1/account/devices",2,Wire.OutputBytes(*body),registrationHeaders[:],1048576)
+    registration,registrationError:=PostRegistration(client,node,Wire.OutputBytes(*body),Wire.OutputBytes(*bearer))
     defer { Transport.ClearResponse(*registration) }
     if registrationError!="" { return registrationError }
     if !Wire.PrepareOutput(*client.tokens[node],count) { return "Could not retain Photos authentication" }
-    saved:=Wire.OutputBytes(*client.tokens[node]); source:=Wire.OutputBytes(*token)
-    for i: 0..count-1 { saved[i]=source[i] }
+    for i: 0..count-1 { client.tokens[node][i]=token[i] }
     return ""
 }
 
@@ -389,6 +410,17 @@ ClientRequest :: (client: *SyncClient, path: string, method: u8 = 1) -> Frames.S
     response,error:=ClientRequest(client,path,method,body)
     return response,error
 }
+#scope_module
+SignedRequest :: (client: *SyncClient, node: s64, path: string, method: u8, body: []u8,
+    account: string, bearer: []u8, signature: []u8, binary: bool, limit: s64) -> Frames.SyncResponse,string {
+    headers: [4]Http.HttpHeader
+    headers[0].name="Authorization"; headers[0].value=TextFromBytes(bearer)
+    headers[1].name="X-Daochi-User"; headers[1].value=account
+    headers[2].name="X-Daochi-Tx"; headers[2].value=TextFromBytes(signature)
+    headers[3].name="Content-Type"; headers[3].value=ifx binary then "application/octet-stream" else "application/json"
+    return Raw(client,node,path,method,body,headers[:],limit)
+}
+#scope_export
 ClientRequest :: (client: *SyncClient, path: string, method: u8, body: []u8,
     binary: bool = false, legacy: bool = false, limit: s64 = 134217728) -> Frames.SyncResponse, string {
     empty: Frames.SyncResponse
@@ -410,12 +442,7 @@ ClientRequest :: (client: *SyncClient, path: string, method: u8, body: []u8,
             return empty,Error(client,"Could not sign Photos sync request")
         }
         if !Bearer(Wire.OutputBytes(*client.tokens[node]),*bearer) { return empty,Error(client,"Could not retain Photos authentication") }
-        headers: [4]Http.HttpHeader
-        headers[0].name="Authorization"; headers[0].value=TextFromBytes(Wire.OutputBytes(*bearer))
-        headers[1].name="X-Daochi-User"; headers[1].value=TextUntilNul(owner.account_id[:])
-        headers[2].name="X-Daochi-Tx"; headers[2].value=TextFromBytes(Wire.OutputBytes(*header))
-        headers[3].name="Content-Type"; headers[3].value=ifx binary then "application/octet-stream" else "application/json"
-        response,error:=Raw(client,node,path,method,body,headers[:],limit)
+        response,error:=SignedRequest(client,node,path,method,body,TextUntilNul(owner.account_id[:]),Wire.OutputBytes(*bearer),Wire.OutputBytes(*header),binary,limit)
         if response.status==401 && attempt==0 {
             Transport.ClearResponse(*response); Wire.ClearOutput(*client.tokens[node]); continue
         }
@@ -464,20 +491,25 @@ PutContent :: (client: *SyncClient, digest: string, source: ChunkSource, blobs: 
         !Native.DigestStart(Wire.OutputBytes(*state)) { return 0,Error(client,"Could not allocate Photos content stream") }
     index: s64; size: s64
     while true {
-        buffer:=Wire.OutputBytes(*plain); count:=source.read(source.context,index,buffer)
+        count:=source.read(source.context,index,Wire.OutputBytes(*plain))
         if count==0 { break }
         if count<0 || count>ChunkBytes() || index>=EntityProtocol.ENTITY_CHUNK_MAX || size>9223372036854775807-count {
             return 0,Error(client,"Invalid shared photo chunks")
         }
-        if !Native.DigestUpdate(Wire.OutputBytes(*state),buffer[:count]) ||
-            !Entity.EntitySealChunk(client.owner.private_key[:],"photos",digest,index,buffer[:count],*sealed) {
+        encrypted: bool
+        {
+            buffer:=Wire.OutputBytes(*plain)
+            encrypted=Native.DigestUpdate(Wire.OutputBytes(*state),buffer[:count]) &&
+                Entity.EntitySealChunk(client.owner.private_key[:],"photos",digest,index,buffer[:count],*sealed)
+        }
+        if !encrypted {
             return 0,Error(client,"Could not encrypt Photos content chunk")
         }
         blob,error:=ClientPut(client,"entity",Wire.OutputBytes(*sealed))
         if error!="" { return 0,error }
         if !VecPush(staged,blob) { return 0,Error(client,"Could not retain Photos content chunk metadata") }
         size+=count; index+=1
-        Wire.ClearOutput(*sealed); Native.Clear(buffer)
+        Wire.ClearOutput(*sealed); Native.Clear(Wire.OutputBytes(*plain))
     }
     hash: [32]u8; encoded: [65]u8
     if !Native.DigestFinish(Wire.OutputBytes(*state),hash[:]) || !Hex(hash[:],encoded[:]) || TextUntilNul(encoded[:])!=digest {
@@ -511,12 +543,11 @@ GetContent :: (client: *SyncClient, digest: string, blobs: []Blob, sink: ChunkSi
         if !Entity.EntityOpenChunk(client.owner.private_key[:],"photos",digest,index,response.body,*plain) {
             return 0,Error(client,"Encrypted original failed its integrity check")
         }
-        bytes:=Wire.OutputBytes(*plain)
-        if !Native.DigestUpdate(Wire.OutputBytes(*state),bytes) || size>9223372036854775807-bytes.count {
+        if !Native.DigestUpdate(Wire.OutputBytes(*state),Wire.OutputBytes(*plain)) || size>9223372036854775807-plain.count {
             return 0,Error(client,"Original download failed integrity verification")
         }
-        if sink.write!=null && !sink.write(sink.context,index,bytes) { return 0,Error(client,"Could not write Photos content stream") }
-        size+=bytes.count; Wire.ClearOutput(*plain)
+        if sink.write!=null && !sink.write(sink.context,index,Wire.OutputBytes(*plain)) { return 0,Error(client,"Could not write Photos content stream") }
+        size+=plain.count; Wire.ClearOutput(*plain)
     }
     hash: [32]u8; encoded: [65]u8
     if !Native.DigestFinish(Wire.OutputBytes(*state),hash[:]) || !Hex(hash[:],encoded[:]) || TextUntilNul(encoded[:])!=digest {
@@ -554,7 +585,6 @@ FetchBlob :: (client: *SyncClient, digest: string, photo_id: string, part: strin
         !BuilderAppend(json,",\"schema\":\"photos.media.v1\"}") {
         return Error(client,"Could not encode earlier Photos authentication data")
     }
-    aad:=TextFromBytes(Wire.OutputBytes(*json))
-    if !Wire.SyncOpen(client.key[:],response.body,Bytes(aad),out) { return Error(client,"Encrypted original failed its integrity check") }
+    if !Wire.SyncOpen(client.key[:],response.body,Wire.OutputBytes(*json),out) { return Error(client,"Encrypted original failed its integrity check") }
     Store.ClearError(client.library); return ""
 }

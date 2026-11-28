@@ -107,11 +107,11 @@ def start(library, request):
     library.db.execute('BEGIN IMMEDIATE')
     try:
         if request.get('value') == 'album':
-            name = request.get('album')
+            name = request.get('target_album') or request.get('album')
             if not isinstance(name, str) or not name:
                 raise LibraryError('Open an album before starting Guest view')
             album = library.album_details(name)
-            if album['hidden']:
+            if album.get('hidden'):
                 raise LibraryError('Unhide this album before starting Guest view')
             value = dict(version=1, kind='album', id=album['id'], filter=album['filter'])
             if not selected(library, value)['ids']:

@@ -1,0 +1,90 @@
+// MingCute vector icon shapes used by the Ente-inspired Photos UI.
+_Pic :: #import "mingcute/mingcute_regular_pic";
+_Album :: #import "mingcute/mingcute_regular_photo_album";
+_Heart :: #import "mingcute/mingcute_regular_heart";
+_HeartFilled :: #import "mingcute/mingcute_filled_heart";
+_Video :: #import "mingcute/mingcute_regular_video";
+_EyeClose :: #import "mingcute/mingcute_regular_eye_close";
+_Trash :: #import "mingcute/mingcute_regular_delete_2";
+_Cloud :: #import "mingcute/mingcute_regular_cloud";
+_Archive :: #import "mingcute/mingcute_regular_archive";
+_Inbox :: #import "mingcute/mingcute_regular_inbox";
+_History :: #import "mingcute/mingcute_regular_history";
+_MapIcon :: #import "mingcute/mingcute_regular_map";
+_Location :: #import "mingcute/mingcute_regular_location";
+_Sparkles :: #import "mingcute/mingcute_regular_sparkles";
+_Group :: #import "mingcute/mingcute_regular_group_2";
+_Lock :: #import "mingcute/mingcute_regular_lock";
+_Search :: #import "mingcute/mingcute_regular_search";
+_Upload :: #import "mingcute/mingcute_regular_upload_2";
+_Refresh :: #import "mingcute/mingcute_regular_refresh_2";
+_Menu :: #import "mingcute/mingcute_regular_menu";
+_Close :: #import "mingcute/mingcute_regular_close";
+_Left :: #import "mingcute/mingcute_regular_left";
+_Right :: #import "mingcute/mingcute_regular_right";
+_ArrowLeft :: #import "mingcute/mingcute_regular_arrow_left";
+_Add :: #import "mingcute/mingcute_regular_add";
+_Edit :: #import "mingcute/mingcute_regular_edit_2";
+_Info :: #import "mingcute/mingcute_regular_information";
+_More :: #import "mingcute/mingcute_regular_more_2";
+_CheckCircle :: #import "mingcute/mingcute_regular_check_circle";
+_CheckFilled :: #import "mingcute/mingcute_filled_check_circle";
+_Checkbox :: #import "mingcute/mingcute_regular_checkbox";
+_Play :: #import "mingcute/mingcute_regular_play_circle";
+_ZoomIn :: #import "mingcute/mingcute_regular_zoom_in";
+_ZoomOut :: #import "mingcute/mingcute_regular_zoom_out";
+_Fullscreen :: #import "mingcute/mingcute_regular_fullscreen";
+_Minimize :: #import "mingcute/mingcute_regular_minimize";
+_Calendar :: #import "mingcute/mingcute_regular_calendar";
+_SortDesc :: #import "mingcute/mingcute_regular_sort_descending";
+_SortAsc :: #import "mingcute/mingcute_regular_sort_ascending";
+_Tag :: #import "mingcute/mingcute_regular_tag";
+_Qr :: #import "mingcute/mingcute_regular_qrcode";
+_TextIcon :: #import "mingcute/mingcute_regular_text";
+_Download :: #import "mingcute/mingcute_regular_download_2";
+_User :: #import "mingcute/mingcute_regular_user_2";
+
+Pic :: () -> string { return _Pic.Shape }
+Album :: () -> string { return _Album.Shape }
+Heart :: () -> string { return _Heart.Shape }
+HeartFilled :: () -> string { return _HeartFilled.Shape }
+Video :: () -> string { return _Video.Shape }
+EyeClose :: () -> string { return _EyeClose.Shape }
+Trash :: () -> string { return _Trash.Shape }
+Cloud :: () -> string { return _Cloud.Shape }
+Archive :: () -> string { return _Archive.Shape }
+Inbox :: () -> string { return _Inbox.Shape }
+History :: () -> string { return _History.Shape }
+MapIcon :: () -> string { return _MapIcon.Shape }
+Location :: () -> string { return _Location.Shape }
+Sparkles :: () -> string { return _Sparkles.Shape }
+Group :: () -> string { return _Group.Shape }
+Lock :: () -> string { return _Lock.Shape }
+Search :: () -> string { return _Search.Shape }
+Upload :: () -> string { return _Upload.Shape }
+Refresh :: () -> string { return _Refresh.Shape }
+Menu :: () -> string { return _Menu.Shape }
+Close :: () -> string { return _Close.Shape }
+Left :: () -> string { return _Left.Shape }
+Right :: () -> string { return _Right.Shape }
+ArrowLeft :: () -> string { return _ArrowLeft.Shape }
+Add :: () -> string { return _Add.Shape }
+Edit :: () -> string { return _Edit.Shape }
+Info :: () -> string { return _Info.Shape }
+More :: () -> string { return _More.Shape }
+CheckCircle :: () -> string { return _CheckCircle.Shape }
+CheckFilled :: () -> string { return _CheckFilled.Shape }
+Checkbox :: () -> string { return _Checkbox.Shape }
+Play :: () -> string { return _Play.Shape }
+ZoomIn :: () -> string { return _ZoomIn.Shape }
+ZoomOut :: () -> string { return _ZoomOut.Shape }
+Fullscreen :: () -> string { return _Fullscreen.Shape }
+Minimize :: () -> string { return _Minimize.Shape }
+Calendar :: () -> string { return _Calendar.Shape }
+SortDesc :: () -> string { return _SortDesc.Shape }
+SortAsc :: () -> string { return _SortAsc.Shape }
+Tag :: () -> string { return _Tag.Shape }
+Qr :: () -> string { return _Qr.Shape }
+TextIcon :: () -> string { return _TextIcon.Shape }
+Download :: () -> string { return _Download.Shape }
+User :: () -> string { return _User.Shape }

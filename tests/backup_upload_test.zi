@@ -131,7 +131,7 @@ Run :: (root: string) -> s32 {
     badID: [64]u8; for index: 0..63 { badID[index]=65 }
     if !Kit.Expect(Upload.Preview(*identity,preview[:0],previewID[:],blobID[:],sealed[:])<0 && Upload.Request(*identity,CLIENT,7,Media(),staged.text,TextUntilNul(previewID[:]),"",Wire.OutputBytes(*body))<0 && Upload.Request(*identity,CLIENT,7,Media(),staged.text,TextFromBytes(badID[:]),TextUntilNul(blobID[:]),Wire.OutputBytes(*body))<0,"empty preview/incomplete or uppercase preview references refused") { return 13 }
     for mode: 0..16 {
-        media:=Media(); since: s64=7; client:=CLIENT; manifest:=staged.text; bad: Vec(u8); longName: Vec(u8)
+        media:=Media(); since: s64=7; client:=CLIENT; bad: Vec(u8); longName: Vec(u8)
         if mode==0 { media.name="doc.pdf"; media.mime="application/pdf" }
         if mode==1 { media.name="clip"; media.mime="video/mp4" }
         if mode==2 { media.name="a\nb.jpg" }; if mode==3 { media.name="" }
@@ -141,9 +141,9 @@ Run :: (root: string) -> s32 {
             alteredID: Vec(u8); BuilderAppend(alteredID,Fixture.Text(*id))
             if mode==13 { for index: 0..alteredID.count-1 { if alteredID[index]>=97 && alteredID[index]<=102 { alteredID[index]-=32 } } }
             BuilderPrint(*bad,"{\"id\":\"%\",\"size\":%,\"manifest\":{\"chunk_bytes\":8388608,\"chunks\":[\"%\"%]}}",Fixture.Text(*alteredID),ifx mode==11 then original.count+8388608 else original.count,ifx mode==14 then "000000000000000000000000000000000000000000000000000000000000000" else Fixture.Text(*address),ifx mode==12 then ",\"0000000000000000000000000000000000000000000000000000000000000000\"" else "")
-            manifest=Fixture.Text(*bad)
         }
-        if mode==15 { manifest="{" }; if mode==16 { BuilderPrint(*bad,"%{}",staged.text); manifest=Fixture.Text(*bad) }
+        if mode==16 { BuilderPrint(*bad,"%{}",staged.text) }
+        manifest:=ifx mode==15 then "{" else ifx bad.count>0 then Fixture.Text(*bad) else staged.text
         if !Kit.Expect(Upload.Request(*identity,client,since,media,manifest,"","",Wire.OutputBytes(*body))<0 && body[0]==0,"malformed/unsupported inputs emit no request") { return 14 }
     }
     if !Kit.Expect(Upload.Confirmed(GoodReply,5)==9 && Upload.Confirmed("{\"status\":\"ok\",\"server_version\":9,\"encrypted_records_only\":true,\"full_snapshot_required\":false,\"changes\":{\"encrypted_records\":[]}}",5)==9,"valid encrypted-record confirmation advances cursor") { return 15 }

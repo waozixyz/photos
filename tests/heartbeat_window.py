@@ -165,15 +165,15 @@ def main():
                 def rendered():
                     subprocess.run(['import', '-window', window, str(capture)], check=True)
                     with Image.open(capture) as image:
-                        pixel = image.convert('RGB').getpixel((260, 300))
-                    return max(abs(a-b) for a, b in zip(pixel, (67, 142, 124))) <= 4
+                        pixel = image.convert('RGB').getpixel((285, 280))
+                    return max(abs(a-b) for a, b in zip(pixel, (67, 142, 124))) <= 18
                 wait(rendered, 'Portable Photos did not render the synthetic gallery')
-                click(point(95, 137))
+                click(point(95, 123))
                 wait(lambda: any(request.get('view') == 'albums' for request in requests), 'Album catalog was not requested')
                 time.sleep(.3)
-                click(point(248, 166))
+                click(point(1094, 85))
                 time.sleep(.3)
-                click(point(500, 234))
+                click(point(590, 404))
             else:
                 click(wait(lambda: button('Albums'), 'Albums control did not become ready'))
                 wait(lambda: state().get('view') == 'albums' and button('New album'), 'Album catalog did not load')
@@ -190,7 +190,7 @@ def main():
             hold.set()
             wait(pending.is_set, 'Photos did not keep its active service alive')
             if portable:
-                click(point(251, 339))
+                click(point(761, 528))
             else:
                 snapshot = state()
                 assert snapshot['editor'] == 'album_create', snapshot

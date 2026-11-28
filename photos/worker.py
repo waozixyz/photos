@@ -1,5 +1,6 @@
 """UI requests and an unattended importer/sync worker share the same WAL store."""
 import argparse
+from datetime import datetime, timezone
 import fcntl
 import json
 import os
@@ -92,8 +93,11 @@ def ui_query(library, request):
     if request.get('view') == 'large': fields += ('storage_size',)
     if request.get('view') == 'similar_groups': fields += ('group_size',)
     result['photos'] = [{key: photo[key] for key in fields} for photo in result['photos']]
-    fields = ('name', 'count', 'thumbnail', 'pinned', 'archived', 'hidden', 'smart', 'place', 'id', 'ignored')
+    fields = ('name', 'count', 'thumbnail', 'pinned', 'archived', 'hidden', 'smart', 'place', 'id', 'ignored', 'description', 'filter')
     result['albums'] = [{key: album[key] for key in fields if key in album} for album in result['albums']]
+    if request.get('calendar_day') is True:
+        today = datetime.now(timezone.utc)
+        result['calendar_day'] = today.year * 10000 + today.month * 100 + today.day
     export = library.setting('export', {})
     result['export_status'] = export.get('status', 'Choose a separate destination for a folder backup')
     result['export_continuous'] = int(bool(export.get('continuous')))
@@ -169,7 +173,8 @@ def library_request(library, request, config, guest_bypass=False):
         return slideshow.frame(library, request, config)
     if action in {'auto_people_begin','album_auto_people','album_auto_people_remove'}:
         from . import auto_albums
-        album = library.album_details(request.get('album',''))
+        target = request.get('target_album') or request.get('album', '')
+        album = library.album_details(target)
         if album['filter']:
             raise LibraryError('Choose a regular album for automatic people additions')
         if action != 'auto_people_begin':
@@ -393,6 +398,9 @@ def library_request(library, request, config, guest_bypass=False):
                     except (OSError, ValueError, urllib.error.URLError):
                         break
         return result
+    target_album = request.get('target_album') or request.get('album', '')
+    in_album = bool(request.get('album')) and request.get('album') == target_album
+    album_status = None
     if action == 'import':
         folders = request.get('folders') or [request.get('value', '')]
         if not folders or any(not isinstance(folder, str) or not folder.strip() or not Path(folder).expanduser().is_dir() for folder in folders):
@@ -444,26 +452,54 @@ def library_request(library, request, config, guest_bypass=False):
         live.separate(library, request.get('id'), authorize)
     elif action in {'place_create', 'place_update'}:
         from . import places
-        name = places.create(library, request.get('value'), request.get('id', '')) if action == 'place_create' else places.update(library, request.get('album', ''), request.get('value'))
-        request = {**request, 'album': name, 'view': 'photos', 'offset': 0, 'search': '', 'id': ''}
+        name = places.create(library, request.get('value'), request.get('id', '')) if action == 'place_create' else places.update(library, target_album, request.get('value'))
+        if action == 'place_create' or in_album:
+            request = {**request, 'album': name, 'view': 'photos', 'offset': 0, 'search': '', 'id': ''}
     elif action == 'album_rename':
-        library.rename_album(request.get('album'), request.get('value'))
-        request = {**request, 'album': request['value'].strip(), 'offset': 0}
+        library.rename_album(target_album, request.get('value'))
+        if in_album:
+            request = {**request, 'album': request['value'].strip(), 'offset': 0}
+        album_status = 'Album renamed'
     elif action == 'album_hidden':
-        name = request.get('album', '')
-        hidden = bool(library.album_details(name)['hidden'])
-        if hidden and not vault.unlocked(library, request.get('vault_token', '')):
-            raise LibraryError('Unlock Hidden before unhiding an album')
-        library.edit_album(name, 'hidden')
-        request = {**request, 'album': '', 'view': 'hidden' if hidden else 'albums', 'offset': 0}
-    elif action in {'album_create', 'album_smart_create', 'album_filter', 'album_description', 'album_cover', 'album_pinned', 'album_archived', 'album_delete_empty'}:
-        name = library.edit_album(request.get('album', ''), action.removeprefix('album_'), request.get('value'), search=request.get('search', ''))
-        if action == 'album_delete_empty':
-            request = {**request, 'album': '', 'view': 'albums', 'offset': 0}
+        details = library.album_details(target_album)
+        was_hidden = bool(details.get('hidden', 0))
+        if was_hidden and not vault.unlocked(library, request.get('vault_token', '')):
+            raise LibraryError('Hidden is locked; authenticate before unhiding a hidden album')
+        library.edit_album(target_album, 'hidden')
+        if was_hidden:
+            album_status = 'Album unhidden'
+            if in_album:
+                request = {**request, 'album': '', 'view': 'hidden', 'offset': 0}
+        else:
+            album_status = 'Album hidden · view in Hidden'
+            if in_album:
+                request = {**request, 'album': '', 'view': 'albums', 'offset': 0}
+    elif action in {'album_create', 'album_smart_create', 'album_filter', 'album_description', 'album_cover', 'album_pinned', 'album_archived', 'album_delete_empty', 'album_delete'}:
+        trash_photos = action == 'album_delete' and request.get('value') == 'trash_photos'
+        if trash_photos:
+            details = library.album_details(target_album)
+            if not details['filter']:
+                ids = [row[0] for row in library.db.execute(
+                    "SELECT p.id FROM photos p,json_each(p.albums) j WHERE j.value=? AND p.trashed=0 AND coalesce(json_extract(p.metadata,'$.photosLive.photo'),'')=''",
+                    (details['name'],))]
+                for start in range(0, len(ids), 1000):
+                    library.edit_many(ids[start:start + 1000], 'trash', authorize=authorize)
+        name = library.edit_album(target_album, action.removeprefix('album_'), request.get('value'), search=request.get('search', ''))
+        if action in {'album_delete_empty', 'album_delete'}:
+            if in_album:
+                request = {**request, 'album': '', 'view': 'albums', 'offset': 0}
+            album_status = 'Album deleted and photos moved to Trash' if trash_photos else 'Album deleted; photos remain in your library'
         elif action in {'album_create', 'album_smart_create'}:
             request = {**request, 'album': name, 'view': 'photos', 'offset': 0, 'search': ''}
+        elif action == 'album_cover':
+            album_status = 'Album cover updated' if request.get('value') else 'Album cover reset to default'
     elif request.get('ids') is not None and action != 'export':
         library.edit_many(request['ids'], action, request.get('value'), authorize=authorize)
+        if action == 'album_remove' and (request.get('value') or '').strip() != 'Unsorted':
+            orphans = [pid for pid in dict.fromkeys(request['ids'])
+                       if not library.photo(pid)['trashed'] and not json.loads(library.photo(pid)['albums'])]
+            if orphans:
+                library.edit_many(orphans, 'album_add', 'Unsorted', authorize=authorize)
     elif action == 'export':
         ids = request.get('ids', [request.get('id')])
         if not isinstance(ids, list) or not 0 < len(ids) <= 1000 or any(not isinstance(i, str) for i in ids):
@@ -479,16 +515,23 @@ def library_request(library, request, config, guest_bypass=False):
         library.set_setting('status', 'Original and metadata exported to ' + str(Path(exported).parent))
     else:
         library.edit(request['id'], action, request.get('value'), authorize=authorize)
+        if action == 'album_remove' and (request.get('value') or '').strip() != 'Unsorted':
+            photo = library.photo(request['id'])
+            if not photo['trashed'] and not json.loads(photo['albums']):
+                library.edit(request['id'], 'album_add', 'Unsorted', authorize=authorize)
     result = ui_query(library, request)
-    if action in {'place_create', 'place_update'}:
+    if album_status:
+        result['status'] = album_status
+    if action in {'place_create', 'place_update'} and (action == 'place_create' or in_album):
         result['place_open'] = 1
     if request.get('id') and action != 'export' and (not library.photo(request['id'])['hidden'] or vault.unlocked(library, request.get('vault_token', ''))):
         result['detail'] = library.details(request['id'])
-    if action in {'album_rename', 'album_create', 'album_smart_create', 'album_delete_empty', 'album_hidden', 'place_create', 'place_update'}:
-        result['album'] = request['album']
-        result['view'] = request.get('view', 'photos')
-        if action in {'album_create', 'album_smart_create', 'place_create', 'place_update'}:
-            result['search'] = ''
+    if action in {'album_rename', 'album_create', 'album_smart_create', 'album_delete_empty', 'album_delete', 'album_hidden', 'place_create', 'place_update'}:
+        if action in {'album_create', 'album_smart_create', 'place_create'} or in_album:
+            result['album'] = request['album']
+            result['view'] = request.get('view', 'photos')
+            if action in {'album_create', 'album_smart_create', 'place_create', 'place_update'}:
+                result['search'] = ''
     return result
 
 

@@ -61,9 +61,9 @@ HashPasswordInto :: (password: []u8, out: *Vec(u8), pin: bool = false) -> string
     error := PasswordError(password,pin)
     if error.count > 0 { return error }
     if Auth.NativeHashInto(password,out,pin) != 0 { return "Hidden authentication could not finish" }
-    verifier := TextFromBytes(BytesFromPointer(*(<<out)[0],cast(u64)out.count))
-    if !VerifierValid(verifier) { Auth.WipeOwned(out); return "Hidden authentication could not finish" }
-    return ""
+    if VerifierValid(TextFromBytes(BytesFromPointer(*(<<out)[0],cast(u64)out.count))) { return "" }
+    Auth.WipeOwned(out)
+    return "Hidden authentication could not finish"
 }
 // NOFOLLOW + a descriptor kind check prevent replacing the lock with a link
 // or FIFO. The descriptor remains owned until UnlockCredential.
