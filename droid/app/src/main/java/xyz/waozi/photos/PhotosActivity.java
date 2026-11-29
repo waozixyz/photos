@@ -7,16 +7,23 @@ import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.DisplayCutout;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+
+import java.nio.charset.StandardCharsets;
 
 /**
  * The native surface activity: edge-to-edge under the system bars, with the
@@ -40,6 +47,10 @@ public class PhotosActivity extends NativeActivity {
     private boolean firstFrameReady = false;
     private long startupStarted;
     private int lastDeleteRepeatCount = -1;
+    private EditText inputEditor;
+    private boolean applyingInput;
+    private long inputTarget;
+    private long inputRevision;
     private DeviceGallery gallery;
     volatile byte[] nativeViewerName = new byte[0];
     volatile int backupCryptoStatus;
@@ -90,6 +101,83 @@ public class PhotosActivity extends NativeActivity {
     private native void nativeTextInputEnter();
     private native int nativeSyncLifecycleState(boolean paused, boolean windowFocused);
     private native void nativeInvalidateGraphicsResources();
+    // The Kryon registrar also binds the document callbacks. Photos' recovery
+    // picker continues to use the dedicated DeviceBackup route.
+    private native void nativeImportSelectedFile(int request, String path);
+    private native void nativeImportCancelled(int request);
+    private native void nativeTextInputState(long target, long revision, byte[] value, int cursor, int anchor);
+
+    private EditText inputEditor() {
+        if (inputEditor != null) return inputEditor;
+        inputEditor = new EditText(this) {
+            @Override protected void onSelectionChanged(int start, int end) {
+                super.onSelectionChanged(start, end);
+                publishInput();
+            }
+        };
+        inputEditor.setAlpha(0);
+        inputEditor.setSaveEnabled(false);
+        inputEditor.setPadding(0, 0, 0, 0);
+        inputEditor.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        inputEditor.setFocusableInTouchMode(true);
+        inputEditor.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        inputEditor.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            public void onTextChanged(CharSequence value, int start, int before, int count) {}
+            public void afterTextChanged(Editable value) { publishInput(); }
+        });
+        inputEditor.setOnEditorActionListener((view, action, event) -> {
+            nativeTextInputEnter();
+            return true;
+        });
+        addContentView(inputEditor, new ViewGroup.LayoutParams(1, 1));
+        return inputEditor;
+    }
+
+    private void publishInput() {
+        if (applyingInput || inputEditor == null || inputTarget == 0) return;
+        String text = inputEditor.getText().toString();
+        int start = Math.max(0, inputEditor.getSelectionStart());
+        int end = Math.max(0, inputEditor.getSelectionEnd());
+        nativeTextInputState(inputTarget, ++inputRevision, text.getBytes(StandardCharsets.UTF_8),
+            text.substring(0, end).getBytes(StandardCharsets.UTF_8).length,
+            text.substring(0, start).getBytes(StandardCharsets.UTF_8).length);
+    }
+
+    private static int utf16Offset(String text, int bytes) {
+        int at = 0;
+        int used = 0;
+        while (at < text.length() && used < bytes) {
+            int next = at + Character.charCount(text.codePointAt(at));
+            int size = text.substring(at, next).getBytes(StandardCharsets.UTF_8).length;
+            if (used + size > bytes) break;
+            used += size;
+            at = next;
+        }
+        return at;
+    }
+
+    public void setTextInputState(long target, long revision, byte[] value, int cursor, int anchor,
+                                  boolean secure, boolean numeric, boolean multiline) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed() || (inputTarget == target && revision < inputRevision)) return;
+            EditText editor = inputEditor();
+            applyingInput = true;
+            try {
+                int type = numeric ? InputType.TYPE_CLASS_NUMBER : InputType.TYPE_CLASS_TEXT;
+                if (secure) type |= numeric ? InputType.TYPE_NUMBER_VARIATION_PASSWORD : InputType.TYPE_TEXT_VARIATION_PASSWORD;
+                if (multiline) type |= InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+                if (editor.getInputType() != type) editor.setInputType(type);
+                inputTarget = target;
+                inputRevision = revision;
+                String text = new String(value, StandardCharsets.UTF_8);
+                if (!editor.getText().toString().equals(text)) editor.setText(text);
+                editor.setSelection(utf16Offset(text, anchor), utf16Offset(text, cursor));
+            } finally {
+                applyingInput = false;
+            }
+        });
+    }
 
     public void onNativeFirstFrame() {
         runOnUiThread(() -> {
@@ -107,19 +195,32 @@ public class PhotosActivity extends NativeActivity {
         runOnUiThread(() -> {
             InputMethodManager imm =
                 (InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
-            View view = getWindow() != null ? getWindow().getDecorView() : null;
-            if (imm == null || view == null) return;
+            if (isFinishing() || isDestroyed()) return;
+            EditText editor = visible ? inputEditor() : inputEditor;
+            if (editor == null) return;
             if (visible) {
-                view.requestFocus();
-                imm.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT);
+                editor.requestFocus();
+                if (imm != null) imm.showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT);
             } else {
-                imm.hideSoftInputFromWindow(view.getWindowToken(), 0);
+                if (imm != null) imm.hideSoftInputFromWindow(editor.getWindowToken(), 0);
+                clearInputEditor();
             }
         });
     }
 
+    private void clearInputEditor() {
+        if (inputEditor == null) return;
+        inputTarget = 0;
+        inputRevision = 0;
+        inputEditor.getText().clear();
+        inputEditor.clearFocus();
+    }
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (inputEditor != null && inputEditor.hasFocus() && inputTarget != 0) {
+            return super.dispatchKeyEvent(event);
+        }
         if (event != null && event.getAction() == KeyEvent.ACTION_DOWN) {
             int keyCode = event.getKeyCode();
             if (keyCode == KeyEvent.KEYCODE_DEL) {
@@ -382,6 +483,7 @@ public class PhotosActivity extends NativeActivity {
 
     @Override
     protected void onDestroy() {
+        clearInputEditor();
         if (gallery != null) gallery.close();
         super.onDestroy();
     }

@@ -6,11 +6,10 @@ the host media API, including preview/original image asset lookup. Kryon
 renders images through its typed Image component; photo bytes stay with the
 host. The module keeps the published node/2 ABI and existing widget keys.
 
-The manifest and generated lock use published packages, without local
-overrides: Ziran `ef3f600d0434282b0d994a46a171042362e6c4fc`, Kryon
-`6dd57498151ea2d0cb08db5f835aa2593aaef7e7` and Apps
-`b6122d899903065f27691ee0851d8e62e54066fa`. Apps uses the same Kryon
-instance. Dependency changes go through `ziran lock`.
+The manifest and generated lock pin published Ziran, Kryon, Apps and Mingcute
+commits. Apps resolves to the same Kryon instance and uses the same Mesh Client
+revision as the standalone Photos app. Run `ziran lock` after changing a
+manifest pin.
 
 From this directory, `make check` checks the hosted TSX source, `make bundle`
 builds `build/photos.zx`, and `make test` rebuilds that bundle and runs the

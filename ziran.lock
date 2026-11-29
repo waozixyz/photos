@@ -92,20 +92,20 @@
       "url": "https://github.com/xiph/opus.git"
     },
     {
-      "commit": "6dd57498151ea2d0cb08db5f835aa2593aaef7e7",
+      "commit": "71a62c5a0d94960863338b25e8927eb1a78baae0",
       "dependencies": {"audio": "waozi_xyz_ziranlang_audio_b5c6b56b7117", "avif": "waozi_xyz_ziranlang_avif_6ff696d436b6", "image_codec": "waozi_xyz_ziranlang_image_codec_3017f0d1cc56", "libaom": "src_aomedia_googlesource_com_aom_b141d9c45db2", "libavif": "src_github_com_AOMediaCodec_libavif_1aadfad932c9", "libwebp": "src_github_com_webmproject_libwebp_1844042d1ca7", "sdl3": "src_github_com_libsdl_org_SDL_829a65d769d9", "webp": "waozi_xyz_ziranlang_webp_4b9a61d32460"},
       "dependency_refs": {"audio": "b5c6b56b71172c4361ae01e3afdd2118bdac0975", "avif": "6ff696d436b6b4f142eb1e3ecf210de7adfa048f", "image_codec": "3017f0d1cc56975aa29c600a1f55a62e1193cf7b", "libaom": "b141d9c45db236335351c8a4b2a14b3ade27c937", "libavif": "1aadfad932c98c069a1204261b1856f81f3bc199", "libwebp": "1844042d1ca751e62e61df7617dba19c98588339", "sdl3": "829a65d769d935c4852f8159e964312c0957260a", "webp": "4b9a61d32460d481624fe0f83996a7de50327dfe"},
-      "id": "waozi_xyz_kryonlabs_kryon_6dd57498151e",
+      "id": "waozi_xyz_kryonlabs_kryon_71a62c5a0d94",
       "name": "kryon",
-      "ref": "6dd57498151ea2d0cb08db5f835aa2593aaef7e7",
+      "ref": "71a62c5a0d94960863338b25e8927eb1a78baae0",
       "url": "https://git.waozi.xyz/kryonlabs/kryon.git"
     },
     {
-      "commit": "5ae3707cd2848abe5ab3e96571cf0cfa9a247467",
+      "commit": "9cc6872f75447c3a24c16764f9829d0f58751cb0",
       "dependencies": {},
-      "id": "waozi_xyz_kryonlabs_mingcute_5ae3707cd284",
+      "id": "waozi_xyz_kryonlabs_mingcute_9cc6872f7544",
       "name": "mingcute",
-      "ref": "5ae3707cd2848abe5ab3e96571cf0cfa9a247467",
+      "ref": "9cc6872f75447c3a24c16764f9829d0f58751cb0",
       "url": "https://git.waozi.xyz/kryonlabs/mingcute.git"
     },
     {
@@ -197,13 +197,13 @@
     }
   ],
   "root": {
-    "dependencies": {"clip_tokenizer": "waozi_xyz_ziranlang_clip_tokenizer_96ef3ac6e342", "crypto": "waozi_xyz_ziranlang_crypto_b650c1444b99", "kryon": "waozi_xyz_kryonlabs_kryon_6dd57498151e", "libsodium": "src_github_com_jedisct1_libsodium_a6a93de672b7", "mesh_client": "waozi_xyz_ziranlang_mesh_client_57ea3dc3eb00", "mingcute": "waozi_xyz_kryonlabs_mingcute_5ae3707cd284", "oqs": "waozi_xyz_ziranlang_oqs_22d2ddbdc236", "sqlite": "waozi_xyz_ziranlang_sqlite_29cc0a6fe390"},
-    "dependency_refs": {"clip_tokenizer": "96ef3ac6e342d786cbc150363bd70863e4840889", "crypto": "b650c1444b99a672d78b5c1a54f7026b345c1dfe", "kryon": "6dd57498151ea2d0cb08db5f835aa2593aaef7e7", "libsodium": "stable", "mesh_client": "57ea3dc3eb0065898e3e48e33f0105ec595db575", "mingcute": "5ae3707cd2848abe5ab3e96571cf0cfa9a247467", "oqs": "22d2ddbdc236796953c905a05a2cebf5ab1b4ff3", "sqlite": "29cc0a6fe390fc9a8a05e21daf894e85b128ca63"},
+    "dependencies": {"clip_tokenizer": "waozi_xyz_ziranlang_clip_tokenizer_96ef3ac6e342", "crypto": "waozi_xyz_ziranlang_crypto_b650c1444b99", "kryon": "waozi_xyz_kryonlabs_kryon_71a62c5a0d94", "libsodium": "src_github_com_jedisct1_libsodium_a6a93de672b7", "mesh_client": "waozi_xyz_ziranlang_mesh_client_57ea3dc3eb00", "mingcute": "waozi_xyz_kryonlabs_mingcute_9cc6872f7544", "oqs": "waozi_xyz_ziranlang_oqs_22d2ddbdc236", "sqlite": "waozi_xyz_ziranlang_sqlite_29cc0a6fe390"},
+    "dependency_refs": {"clip_tokenizer": "96ef3ac6e342d786cbc150363bd70863e4840889", "crypto": "b650c1444b99a672d78b5c1a54f7026b345c1dfe", "kryon": "71a62c5a0d94960863338b25e8927eb1a78baae0", "libsodium": "stable", "mesh_client": "57ea3dc3eb0065898e3e48e33f0105ec595db575", "mingcute": "9cc6872f75447c3a24c16764f9829d0f58751cb0", "oqs": "22d2ddbdc236796953c905a05a2cebf5ab1b4ff3", "sqlite": "29cc0a6fe390fc9a8a05e21daf894e85b128ca63"},
     "name": "photos"
   },
   "toolchain": {
-    "commit": "ef3f600d0434282b0d994a46a171042362e6c4fc",
-    "ref": "ef3f600d0434282b0d994a46a171042362e6c4fc",
+    "commit": "bbaac5e493973e616e90f1f7ac84dfeb32134194",
+    "ref": "bbaac5e493973e616e90f1f7ac84dfeb32134194",
     "url": "https://git.waozi.xyz/ziranlang/ziran.git"
   }
 }
