@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Present Photos in a concise product-first README and preserve the full feature and development notes in linked documentation.
+
 - Press Escape to close the current album. Hidden albums and photos are viewable without a password unless you set a local Hidden password.
 
 - Use Mesh for private node sync; preserve account keys, library paths and encrypted backups, including legacy operator environment files.
